@@ -10,9 +10,7 @@ using System.Windows.Threading;
 namespace MyVerse.Ui;
 
 /// <summary>
-/// La régie, design « Pupitre » (Siloé Stream 3.2) : barre des pages, colonne de la page (déroulé, Bibles, recueil, bibliothèque, dossiers),
-/// centre (vignettes du culte, versets, strophes, grille, dossier), colonne de contrôle à droite (petit écran en direct, suivant,
-/// boutons, audio) et barre du bas (enregistrements, sorties, écran, téléphones, heure).
+/// Livre ouvert : navigation en haut, lecture au centre, contrôle de la salle à droite.
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -46,6 +44,8 @@ public partial class MainWindow : Window
         VersionBtn.Content = "v" + App.Version;
         Placement();
         ConstruireLivres();
+        InitEquipes();
+        InitLecture();
         ConstruireAide();
         RemplirBibles();
 
@@ -274,7 +274,7 @@ public partial class MainWindow : Window
         {
             if (chantOuvert != null && R.AjouterChantAgenda(chantOuvert) is { } el) Toast($"« {el.Titre} » ajouté au programme « {R.Agenda.Nom} ».");
         };
-        MontrerOnglet("agenda");
+        MontrerOnglet(R.ProgrammeEquipe(DateTime.Today.DayOfWeek) != null ? "agenda" : "bible");
         MajEcran();
         MajProjection();
         MajTelephone();
@@ -417,9 +417,9 @@ public partial class MainWindow : Window
         RechercheChants.Visibility = V(o == "chants");
         Recherches.Visibility = V(o is "bible" or "chants");
         (o switch { "agenda" => OngletAgenda, "bible" => OngletBible, "annonces" => OngletAnnonces, "son" => OngletSon, "montage" => OngletMontage, "miniature" => OngletMiniature, "reglages" => OngletReglages, _ => OngletChants }).IsChecked = true;
-        MajPagesBiblio(o);
+        HistoriqueVoix.Visibility = V(o == "bible" && Citations.Children.Count > 0);
         // sur Culte, un clic sur une image la montre : pas de bouton « Montrer la sélection »
-        Afficher.Visibility = V(o is not ("agenda" or "reglages" or "son" or "montage" or "miniature"));
+        Afficher.Visibility = V(o is not ("bible" or "agenda" or "reglages" or "son" or "montage" or "miniature"));
         MajEntete();
         if (o == "agenda") Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { LargeurVignettes(); DefilerVers(elementChoisi ?? R.ElementCourant); }));
     }
@@ -697,7 +697,8 @@ public partial class MainWindow : Window
     void OuvrirChapitre(int b, int c, int v1 = 0, int v2 = 0, bool defiler = true)
     {
         int n = B.NombreChapitres(b);
-        if (n == 0) { TitreChap.Text = Livres.Nom(b) + " : absent de cette Bible"; Versets.Children.Clear(); return; }
+        AfficherChapitres(b, Math.Clamp(c, 1, Math.Max(1, n)), n);
+        if (n == 0) { vue = null; R.Selection = sel = null; Marquer(); TitreChap.Text = Livres.Nom(b) + " : absent de cette Bible"; Versets.Children.Clear(); return; }
         c = Math.Clamp(c, 1, n);
         vue = (b, c);
         sel = v1 > 0 ? new Ref(b, c, v1, v2 > 0 ? v2 : v1) : null;
@@ -758,7 +759,7 @@ public partial class MainWindow : Window
         var num = new TextBlock { Text = v.ToString(), FontSize = 12, FontWeight = FontWeights.Bold, Foreground = Pinceau("Brume2"), TextAlignment = TextAlignment.Right, Margin = new Thickness(0, 6, 0, 0) };
         Grid.SetColumn(num, 1);
         g.Children.Add(num);
-        var t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = (FontFamily)FindResource("Ui"), FontSize = 16.5, LineHeight = 25, Foreground = Pinceau("Blanc") };
+        var t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = (FontFamily)FindResource("Serif"), FontSize = policeLecture, LineHeight = policeLecture * 1.55, Foreground = Pinceau("Blanc") };
         if (refTexte != null)
         {
             var r = new Span(new Run(refTexte)) { FontFamily = (FontFamily)FindResource("Mono"), FontSize = 12, FontWeight = FontWeights.Bold, Foreground = Pinceau("Or") };
@@ -804,6 +805,8 @@ public partial class MainWindow : Window
     /// <summary>Versets choisis (gris) et à l'écran (or).</summary>
     void Marquer()
     {
+        ProjeterLecture.IsEnabled = sel is { V1: > 0 };
+        ProjeterLecture.Content = sel is Ref lecture ? "Projeter " + Livres.Libelle(lecture.B, lecture.C, lecture.V1, lecture.V2) : "Choisissez un verset";
         var cible = R.Cible as CibleVerset;
         foreach (var r in Versets.Children.OfType<Border>())
         {
@@ -811,8 +814,8 @@ public partial class MainWindow : Window
             var (b, c, v) = tag;
             bool direct = cible != null && cible.B == b && cible.C == c && v >= cible.V1 && v <= cible.V2;
             bool choisi = sel is Ref s && s.B == b && s.C == c && v >= s.V1 && v <= Math.Max(s.V1, s.V2) && vue is { } vv && vv.B == b && vv.C == c;
-            if (direct) { r.Background = Pinceau("OrLeger"); r.BorderBrush = Pinceau("OrVif"); }
-            else if (choisi) { r.Background = Pinceau("Nuit2"); r.BorderBrush = Pinceau("Trait2"); }
+            if (direct) { r.Background = Pinceau("VertLeger"); r.BorderBrush = Pinceau("Vert"); }
+            else if (choisi) { r.Background = Pinceau("OrLeger"); r.BorderBrush = Pinceau("OrBord"); }
             else { r.ClearValue(Border.BackgroundProperty); r.ClearValue(Border.BorderBrushProperty); }
         }
         foreach (var s in Sections.Children.OfType<Border>())
@@ -864,6 +867,7 @@ public partial class MainWindow : Window
         vue = null;
         sel = null;
         R.Selection = null;
+        Marquer();
         ChapPrec.Visibility = ChapSuiv.Visibility = Visibility.Collapsed;
         TitreChap.Text = res.Count > 0 ? $"{res.Count}{(res.Count >= 120 ? "+" : "")} résultat{(res.Count > 1 ? "s" : "")} pour « {q} »" : "";
         TitreChap.ToolTip = TitreChap.Text;

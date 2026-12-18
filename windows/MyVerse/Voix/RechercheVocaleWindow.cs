@@ -236,6 +236,13 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
     readonly TextBlock avertissement = new() { TextWrapping = TextWrapping.Wrap, Foreground = P("Danger") };
     ResultatCommande? derniere;
     string modeleActif = "base";
+    public event Action<bool>? EcouteChange;
+    public void ArreterDepuisRegie()
+    {
+        Arreter();
+        etat.Text = "Écoute arrêtée.";
+        MajBoutons();
+    }
     public bool EnCours => micro != null || travail != null;
     readonly DispatcherTimer tic = new() { Interval = TimeSpan.FromMilliseconds(50) };
     string mode = RechercheVocale.Chant;
@@ -308,7 +315,7 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
         encore = new Button { Style = S("BtnOr"), Content = "Écouter encore", Height = 38, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 8) };
         changerMode = new Button { Style = S("Btn"), Height = 38, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 8) };
         maintenant.Click += (_, _) => Analyser();
-        arreter.Click += (_, _) => { Arreter(); etat.Text = "Écoute arrêtée."; MajBoutons(); };
+        arreter.Click += (_, _) => ArreterDepuisRegie();
         encore.Click += (_, _) => Commencer(mode);
         changerMode.Click += (_, _) => Demander();
         boutons.Children.Add(maintenant);
@@ -413,6 +420,7 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
         temps.Maximum = 3;
         temps.Value = 0;
         tic.Start();
+        EcouteChange?.Invoke(true);
         MajBoutons();
     }
 
@@ -444,6 +452,7 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
         micro = null;
         reconnaissance = false;
         derniere = null;
+        EcouteChange?.Invoke(false);
     }
 
     async void Analyser()

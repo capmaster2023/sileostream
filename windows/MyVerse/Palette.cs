@@ -4,8 +4,7 @@ using System.Windows.Media;
 namespace MyVerse.Ui;
 
 /// <summary>
-/// Les couleurs de l'interface. Siloé Stream 2.0.2, design « Conducteur » : sombre chaud par défaut, clair au choix (Réglages › Apparence ou barre de gauche).
-/// Couleurs de sens : or = À L'ÉCRAN (l'église), rouge = À L'ANTENNE (YouTube, Zoom, MyStream), bordeaux = ENVOYER À L'ANTENNE, vert = prêt.
+/// Livre ouvert : papier ivoire et vert sapin, avec une variante nuit. Le rouge signale le direct.
 /// Chaque pinceau de Theme.xaml est lié à une couleur d'ici : changer de thème met à jour d'un coup toute l'interface,
 /// fenêtres ouvertes et éléments construits en C# compris (ils utilisent les mêmes pinceaux).
 /// Les noms viennent des versions précédentes : « Blanc » est le texte, « Encre » et « Nuit » le fond des cartes, « Or » l'accent.
@@ -15,37 +14,34 @@ public sealed class Palette : INotifyPropertyChanged
     /// <summary>Clé → (clair, sombre). Déclaré avant <see cref="Actuelle"/> : les champs statiques s'initialisent dans l'ordre.</summary>
     static readonly Dictionary<string, (string Clair, string Sombre)> Couleurs = new()
     {
-        // fonds (1.5.0 : blanc chaud en clair ; noyer très foncé en sombre)
-        ["Page"] = ("#FAF8F5", "#141011"),
-        ["Rail"] = ("#F2EEE9", "#1D1718"),
-        ["RailActif"] = ("#EAE3DC", "#2A2124"),
-        ["Encre"] = ("#FFFFFF", "#1D1718"),
-        ["Nuit"] = ("#FFFFFF", "#1D1718"),
-        ["Nuit2"] = ("#F5F1EC", "#271F21"),
-        ["Nuit3"] = ("#E3DCD4", "#382C2F"),
-        ["Trait"] = ("#ECE6DF", "#2C2325"),
-        ["Trait2"] = ("#D3CAC0", "#4A3F41"),
+        ["Page"] = ("#FFFEFA", "#101E1A"),
+        ["Rail"] = ("#F2F5EE", "#162822"),
+        ["RailActif"] = ("#E1EEE2", "#234037"),
+        ["Encre"] = ("#FFFFFF", "#162822"),
+        ["Nuit"] = ("#FDFEF9", "#162822"),
+        ["Nuit2"] = ("#F0F3ED", "#1E342C"),
+        ["Nuit3"] = ("#D9E3D9", "#324F42"),
+        ["Trait"] = ("#E5EBE2", "#284438"),
+        ["Trait2"] = ("#B6CBBE", "#466958"),
         // textes
-        ["Blanc"] = ("#1E1718", "#F4EDE4"),
-        ["Encre2"] = ("#463D3D", "#D9CFC6"),
-        ["Brume"] = ("#6B5F61", "#B5A8A0"),
-        ["Brume2"] = ("#7A6E70", "#8F8279"),
-        // accent (1.5.0) : bordeaux #930000
-        ["Or"] = ("#9A6B0E", "#E3B04B"),
-        ["Or2"] = ("#7C560B", "#F0C870"),
-        ["OrVif"] = ("#B07A10", "#E3B04B"),
-        ["OrLeger"] = ("#FBF3E1", "#2E2414"),
-        ["OrBord"] = ("#E8D3A6", "#6B5320"),
-        ["SurOr"] = ("#FFFFFF", "#1A1205"),
-        ["OrDegrade"] = ("#9A6B0E", "#E3B04B"),
-        ["OrDegradeClair"] = ("#9A6B0E", "#E3B04B"),
-        // bouton principal (Suivant, Importer…) : bordeaux #930000 dans les deux thèmes
-        ["Primaire"] = ("#1E1718", "#F4EDE4"),
-        ["PrimaireSurvol"] = ("#3A3133", "#FFFFFF"),
-        ["SurPrimaire"] = ("#FFFFFF", "#141011"),
+        ["Blanc"] = ("#1C332D", "#EDF6EF"),
+        ["Encre2"] = ("#314F43", "#D6E8DE"),
+        ["Brume"] = ("#52695F", "#B6CDC1"),
+        ["Brume2"] = ("#5D7066", "#9CB7AB"),
+        ["Or"] = ("#205A47", "#91DFB3"),
+        ["Or2"] = ("#174033", "#B8F1CA"),
+        ["OrVif"] = ("#25664F", "#91DFB3"),
+        ["OrLeger"] = ("#E1EEE2", "#204534"),
+        ["OrBord"] = ("#A9CDB6", "#3D7E60"),
+        ["SurOr"] = ("#FFFFFF", "#102419"),
+        ["OrDegrade"] = ("#205A47", "#91DFB3"),
+        ["OrDegradeClair"] = ("#25664F", "#91DFB3"),
+        ["Primaire"] = ("#1F463B", "#EDF6EF"),
+        ["PrimaireSurvol"] = ("#2C604E", "#FFFFFF"),
+        ["SurPrimaire"] = ("#FFFFFF", "#101E1A"),
         // ce qui vient avec Suivant (1.5.0) : or, à côté du rouge du direct
-        ["Ensuite"] = ("#6B5F61", "#B5A8A0"),
-        ["SurEnsuite"] = ("#FFFFFF", "#141011"),
+        ["Ensuite"] = ("#53695F", "#B6CDC1"),
+        ["SurEnsuite"] = ("#FFFFFF", "#101E1A"),
         // MyStream (1.6.0) : l'écran envoyé sur Internet (Zoom, YouTube)
         ["Stream"] = ("#B3261E", "#FF8F8F"),
         ["StreamLeger"] = ("#FBEDED", "#3A1A1C"),
@@ -60,26 +56,25 @@ public sealed class Palette : INotifyPropertyChanged
         ["Vert"] = ("#18794E", "#5BC98B"),
         ["VertLeger"] = ("#E9F7EF", "#16271D"),
         // types d'éléments du programme (icônes des lignes, groupes de vignettes)
-        ["TypeAccueil"] = ("#64748B", "#B5A8A0"),
+        ["TypeAccueil"] = ("#64748B", "#B6CDC1"),
         ["TypeChant"] = ("#2F6FEB", "#8FB4FF"),
-        ["TypeLecture"] = ("#7C3AED", "#C9A6FF"),
+        ["TypeLecture"] = ("#296853", "#C9A6FF"),
         ["TypeDisplay"] = ("#C2417B", "#F59BC0"),
         ["TypeDuo"] = ("#0F766E", "#63D2C3"),
-        ["TypePrincipal"] = ("#A16207", "#E3B04B"),
+        ["TypePrincipal"] = ("#A16207", "#91DFB3"),
         // divers
         ["BleuFonce"] = ("#1D3FA8", "#9DB0FF"),
-        ["Marque"] = ("#FBF3E1", "#3A2A16"),
-        ["Surligne"] = ("#FFE9A8", "#4A3A12"),
-        ["TuileFond"] = ("#141011", "#0E0B0C"),
-        ["TuileSource"] = ("#271F21", "#271F21"),
-        ["TuileTexte"] = ("#D9CFC6", "#B5A8A0"),
-        ["VuFond"] = ("#ECE6DF", "#271F21"),
+        ["Marque"] = ("#E1EEE2", "#3A2A16"),
+        ["Surligne"] = ("#FFE7A6", "#4A3A12"),
+        ["TuileFond"] = ("#101E1A", "#0E0B0C"),
+        ["TuileSource"] = ("#1E342C", "#1E342C"),
+        ["TuileTexte"] = ("#D6E8DE", "#B6CDC1"),
+        ["VuFond"] = ("#E1ECE1", "#1E342C"),
         ["VuCrete"] = ("#FAD9DA", "#3A1F22"),
-        ["DamierA"] = ("#F5F1EC", "#1D1718"),
-        ["DamierB"] = ("#EAE3DC", "#271F21"),
-        // 2.0.2, design « Conducteur » : l'or pour ce qui est À L'ÉCRAN (l'église), le bordeaux pour ENVOYER À L'ANTENNE
-        ["Ecran"] = ("#B07A10", "#E3B04B"),
-        ["SurEcran"] = ("#FFFFFF", "#1A1205"),
+        ["DamierA"] = ("#F5F1EC", "#162822"),
+        ["DamierB"] = ("#EAE3DC", "#1E342C"),
+        ["Ecran"] = ("#205A47", "#91DFB3"),
+        ["SurEcran"] = ("#FFFFFF", "#102419"),
         ["Antenne"] = ("#930000", "#930000"),
         ["SurAntenne"] = ("#FFFFFF", "#FFFFFF"),
         // 2.1.0 : le texte sur le vert (« Commencer le culte »)

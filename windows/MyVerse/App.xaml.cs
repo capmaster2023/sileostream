@@ -142,6 +142,9 @@ public partial class App : Application
             Donnees = Donnees.Charger(dossier, Ressources);
             Bibles = new Bibles(Donnees);
             Regie = new Regie(Donnees, Bibles);
+            // Avant la création du moteur audio, y compris si le PC a redémarré pendant la nuit.
+            try { Regie.ChargerEquipe(DateTime.Today.DayOfWeek); }
+            catch (Exception erreurEquipe) { Journal.Erreur("profil d’équipe au démarrage", erreurEquipe); }
             // 2.2.0 : les publications et exports du montage (celles qui tournaient à la fermeture : « interrompues »)
             MyVerse.Montages.Publications.Charger(Donnees.Dossier);
         }
@@ -153,14 +156,13 @@ public partial class App : Application
             Shutdown(1);
             return;
         }
-        // 2.0.1 : le design « régie pro » est sombre ; mis une fois pour tout le monde (le choix reste dans Réglages › Apparence)
-        if (Donnees.Reglages.Design < 2)
+        // Livre ouvert, clair à la première ouverture. Le choix manuel est conservé ensuite.
+        if (Donnees.Reglages.Design < 3)
         {
-            Donnees.Reglages.Design = 2;
-            Donnees.Reglages.Apparence = "sombre";
-            try { Donnees.SauverReglages(); } catch (Exception exDesign) { Journal.Erreur("design 2.0.1", exDesign); }
+            Donnees.Reglages.Design = 3;
+            Donnees.Reglages.Apparence = "clair";
+            Donnees.SauverReglages();
         }
-        // thème de l'interface (sombre par défaut), avant la première fenêtre
         Palette.Actuelle.Appliquer(Donnees.Reglages.Apparence);
         SortieObs = new SortieObs(Path.Combine(Ressources, "obs"), AutoTest != null ? Path.Combine(dossier, "SiloeStream-OBS") : null);
         Telephone = new Telephone(dossier, Regie, f => Dispatcher.InvokeAsync(f).Task.Unwrap());

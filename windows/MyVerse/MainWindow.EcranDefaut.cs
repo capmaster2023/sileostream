@@ -13,7 +13,6 @@ namespace MyVerse.Ui;
 /// </summary>
 public partial class MainWindow
 {
-    bool barreLarge;
     string signatureDefaut = "";
     readonly List<(Button Bouton, string Id, Border Coche)> boutonsDefaut = new();
 
@@ -24,19 +23,9 @@ public partial class MainWindow
         CulteNoir.Click += (_, _) => BasculerNoir();
         CulteRetirer.Click += (_, _) => R.Effacer();
         CentreAgenda.SizeChanged += (_, _) => TailleCulteLive();
-        SizeChanged += (_, _) => AdapterBarre();
         // nouveau thème : les miniatures sont redessinées
         Palette.Change += () => { signatureDefaut = ""; MajEcranDefaut(); };
-        AdapterBarre();
         MajEcranDefaut();
-    }
-
-    // ------------------------------------------------------------ barre de gauche
-    /// <summary>1.5.0 : la barre de gauche est toujours étroite (icône au-dessus du nom) : trois pages, Culte, Bibliothèque, Son.</summary>
-    void AdapterBarre()
-    {
-        barreLarge = false;
-        if (ColonneRail.Width.Value != 84) ColonneRail.Width = new GridLength(84);
     }
 
     // ------------------------------------------------------------ écran en direct de la page Culte
@@ -203,5 +192,5 @@ public partial class MainWindow
     }
     public string TestCulteAEcran => CulteAEcran.Text;
     public string TestCulteRetour => CulteRetourTexte.Text;
-    public bool TestBarreLarge => barreLarge;
+    public bool TestBarreLarge => ColonneRail.ActualWidth > 0;
 }

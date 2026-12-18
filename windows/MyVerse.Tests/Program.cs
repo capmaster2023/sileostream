@@ -2041,6 +2041,57 @@ if (Actif())
     Ok(!rg.Commande("bonjour la maison").Any(x => x.Titre == "45 - Ndashima"), "des mots sans rapport ne trouvent pas le chant");
 }
 
+Groupe("Profils des équipes par jour de la semaine");
+if (Actif())
+{
+    var dossierEquipe = Temp();
+    var d = Donnees.Charger(dossierEquipe, res);
+    var equipe = new Regie(d, new Bibles(d));
+    var vendredi = equipe.NouvelAgenda("Équipe louange");
+    var chanson = equipe.EnregistrerChant(null, "Fidèle", new List<Section> { new() { Text = "Fidèle à Jésus" } }, "Louange");
+    equipe.AjouterChantAgenda(chanson);
+    d.Reglages.Recueil = "Louange";
+    equipe.Bibles.Choisir("kjv");
+    equipe.Bibles.DefinirSeconde("lsg");
+    equipe.Theme("lin");
+    equipe.Taille(1.15);
+    equipe.Presentation("bandeau");
+    var microEquipe = MyVerse.Audio.Son.Nouveau(MyVerse.Audio.GenreSon.Voix, "Micro vendredi");
+    microEquipe.VolumeDb = -8;
+    d.Reglages.Audio.Ajouter(microEquipe);
+    var cam = equipe.NouveauDisplay("Scène", new SourceDisplay { Type = "camera", Peripherique = "usb", Ips = 30 });
+    equipe.GrilleAnnonce(cam.Id, true);
+    equipe.ChoisirSourceStream(cam.Id);
+    equipe.EnregistrerEquipe(DayOfWeek.Friday);
+    var dimanche = equipe.NouvelAgenda("Équipe matin");
+    equipe.AjouterBibleAgenda(new Ref(42, 3, 16, 16));
+    d.Reglages.Recueil = "Autre";
+    equipe.Bibles.Choisir("lsg");
+    equipe.Theme("ciel");
+    equipe.Presentation("plein");
+    microEquipe.VolumeDb = -16;
+    equipe.ModifierSource(cam.Id, "", cam.Source! with { Ips = 60 });
+    equipe.GrilleAnnonce(cam.Id, false);
+    equipe.ChoisirSourceStream(null);
+    equipe.EnregistrerEquipe(DayOfWeek.Sunday);
+
+    var relu = Donnees.Charger(dossierEquipe, res);
+    var r = new Regie(relu, new Bibles(relu));
+    var moteur = relu.Reglages.Audio;
+    Ok(r.ChargerEquipe(new DateTime(2026, 12, 18).DayOfWeek) && r.Agenda.Id == vendredi.Id &&
+        r.Agenda.Elements.Single().ChantId == chanson && relu.Reglages.Recueil == "Louange", "vendredi après redémarrage : programme et chant");
+    Ok(r.Bibles.IdPrincipale == "kjv" && r.Bibles.IdSeconde == "lsg" && r.Etat is { Theme: "lin", Presentation: "bandeau", Taille: 1.15 }, "Bible et présentation du vendredi");
+    Ok(moteur.Sons.Any(x => x.Id == microEquipe.Id && x.VolumeDb == -8) && r.SourcePrincipaleStream is { Grille: true, Source.Ips: 30 }, "son et caméra du vendredi");
+    Ok(!r.ChargerEquipe(DayOfWeek.Saturday) && r.Agenda.Id == vendredi.Id, "samedi sans profil : aucun changement");
+    Ok(r.ChargerEquipe(new DateTime(2026, 12, 20).DayOfWeek) && r.Agenda.Id == dimanche.Id && r.Agenda.Elements.Single().Type == "bible"
+        && r.Bibles.IdPrincipale == "lsg" && r.Etat.Theme == "ciel", "dimanche : autre programme et autre fond");
+    Ok(moteur.Sons.Any(x => x.Id == microEquipe.Id && x.VolumeDb == -16) && r.SourcePrincipaleStream == null &&
+        r.Annonces.Any(a => a.Id == cam.Id && a.Source!.Ips == 60 && !a.Grille), "dimanche : autre volume, caméra à 60 images par seconde");
+    r.EnregistrerEquipe(DayOfWeek.Friday, true);
+    r.SupprimerAgenda(dimanche.Id);
+    Ok(!r.JourConfigure(DayOfWeek.Friday) && !r.ChargerEquipe(DayOfWeek.Sunday), "désactivation et programme supprimé");
+}
+
 Groupe("Recherche des paroles et écoute continue");
 if (Actif())
 {

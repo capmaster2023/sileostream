@@ -14,8 +14,6 @@ namespace MyVerse.Ui;
 /// </summary>
 public partial class MainWindow
 {
-    /// <summary>La dernière page de la Bibliothèque ouverte : le bouton « Bibliothèque » y revient.</summary>
-    string dernierBiblio = "bible";
     readonly List<(ToggleButton Tete, FrameworkElement Corps)> tiroirs = new();
     /// <summary>Signature de la barre de progression (nombre de diapositives, position) : elle n'est refaite que si elle change.</summary>
     string signatureProgres = "";
@@ -27,12 +25,6 @@ public partial class MainWindow
 
     void InitTelecommande()
     {
-        OngletBiblio.Click += (_, _) => MontrerOnglet(dernierBiblio == "annonces" ? "bible" : dernierBiblio);
-        OngletMediasRail.Click += (_, _) => MontrerOnglet("annonces");
-        SegBible.Click += (_, _) => MontrerOnglet("bible");
-        SegChants.Click += (_, _) => MontrerOnglet("chants");
-        SegMedias.Click += (_, _) => MontrerOnglet("annonces");
-
         Tiroir(TiroirStyle, CorpsStyle);
         Tiroir(TiroirTaille, CorpsTaille);
         Tiroir(TiroirRepos, CarteDefaut);
@@ -51,19 +43,6 @@ public partial class MainWindow
             foreach (var (t, _) in tiroirs) if (t != tete) t.IsChecked = false;
         };
         tete.Unchecked += (_, _) => corps.Visibility = Visibility.Collapsed;
-    }
-
-    /// <summary>La page ouverte : le bouton « Bibliothèque » s'allume sur Bible, Chants et Médias, avec l'onglet de la page.</summary>
-    void MajPagesBiblio(string o)
-    {
-        bool biblio = o is "bible" or "chants" or "annonces";
-        if (biblio) dernierBiblio = o;
-        OngletBiblio.IsChecked = biblio && o != "annonces";
-        OngletMediasRail.IsChecked = o == "annonces";
-        BiblioOnglets.Visibility = biblio ? Visibility.Visible : Visibility.Collapsed;
-        SegBible.IsChecked = o == "bible";
-        SegChants.IsChecked = o == "chants";
-        SegMedias.IsChecked = o == "annonces";
     }
 
     /// <summary>Les valeurs écrites au bout des lignes d'outils : le fond, la taille, l'écran de repos.</summary>

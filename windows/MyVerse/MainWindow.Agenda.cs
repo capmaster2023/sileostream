@@ -471,7 +471,8 @@ public partial class MainWindow
         if (PresentationSource.FromVisual(this)?.CompositionTarget is { } cible) p = cible.TransformFromDevice.Transform(p);
         voix.Left = Math.Max(SystemParameters.WorkArea.Left, Math.Min(p.X, SystemParameters.WorkArea.Right - 560));
         voix.Top = Math.Max(SystemParameters.WorkArea.Top, p.Y);
-        voix.Closed += (_, _) => voix = null;
+        voix.EcouteChange += active => ArretMicro.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        voix.Closed += (_, _) => { voix = null; ArretMicro.Visibility = Visibility.Collapsed; };
         voix.Show();
     }
 
@@ -480,6 +481,7 @@ public partial class MainWindow
     {
         if (FiltrerRole(new List<ResultatCommande> { r }).Count == 0) { Toast("Cela ne fait pas partie de votre rôle."); return; }
         ExecuterCommande(r, mode);
+        if (mode == "aller" && r.Ref is Ref passage) MemoriserCitation(passage);
     }
 
     // ------------------------------------------------------------ recherche du culte (Ctrl K)
