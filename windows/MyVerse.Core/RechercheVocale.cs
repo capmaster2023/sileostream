@@ -26,6 +26,27 @@ public static class RechercheVocale
         return t;
     }
 
+    // Whisper écrit parfois « Jean chapitre trois, verset seize » en toutes lettres.
+    static readonly string[] Petits = "zéro un deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize dix-sept dix-huit dix-neuf".Split(' ');
+
+    static string NombreFrancais(int n)
+    {
+        if (n < 20) return Petits[n];
+        if (n >= 100) return n == 100 ? "cent" : "cent-" + NombreFrancais(n - 100);
+        int baseDix = n >= 80 ? 80 : n >= 60 ? 60 : n / 10 * 10;
+        string dizaine = baseDix switch { 20 => "vingt", 30 => "trente", 40 => "quarante", 50 => "cinquante", 60 => "soixante", _ => "quatre-vingt" };
+        int reste = n - baseDix;
+        if (reste == 0) return n == 80 ? dizaine + "s" : dizaine;
+        return dizaine + (baseDix != 80 && (reste == 1 || reste == 11) ? "-et-" : "-") + NombreFrancais(reste);
+    }
+
+    static readonly Dictionary<string, int> Nombres = Enumerable.Range(1, 176).ToDictionary(NombreFrancais, n => n);
+    static readonly Regex NombreDit = new(@"\b(?:" + string.Join("|", Nombres.Keys.OrderByDescending(x => x.Length))
+        .Replace("-", @"[-\s]+") + @")\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    static string EnChiffres(string texte) => NombreDit.Replace(texte,
+        m => Nombres[Regex.Replace(m.Value.ToLowerInvariant(), @"[-\s]+", "-")].ToString());
+
     static readonly Regex Plage = new(@"(\d+)\s*(?:à|a|au|jusqu'au|jusqu'à|jusqu’à|jusqu’au|-|–|to|through)\s*(\d+)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     static readonly Regex MotsInutiles = new(@"\b(chapitres?|chap|versets?|chapter|verses?|sura|mstari|umurongo|igice)\b\.?", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     static readonly Regex Jetons = new(@"\d+(?:-\d+)?|[\p{L}][\p{L}'’]*", RegexOptions.Compiled);
@@ -38,7 +59,7 @@ public static class RechercheVocale
     /// </summary>
     public static List<string> References(string texte)
     {
-        var t = MotsInutiles.Replace(texte, " ");
+        var t = MotsInutiles.Replace(EnChiffres(texte), " ");
         t = Plage.Replace(t, "$1-$2");
         var j = Jetons.Matches(t).Select(m => m.Value).ToList();
         static bool Nombre(string s) => char.IsDigit(s[0]);
@@ -54,7 +75,11 @@ public static class RechercheVocale
             else if (Livres.Lire(simple) is not null) trouve = simple;
             // un livre en deux mots (« Cantique des cantiques 2 ») : les deux derniers mots
             else if (i >= 3 && Livres.Lire(j[i - 3] + " " + j[i - 2] + " " + simple) is not null) trouve = j[i - 3] + " " + j[i - 2] + " " + simple;
-            if (trouve != null && !l.Contains(trouve, StringComparer.OrdinalIgnoreCase)) l.Add(trouve);
+            if (trouve != null)
+            {
+                l.RemoveAll(x => string.Equals(x, trouve, StringComparison.OrdinalIgnoreCase));
+                l.Add(trouve);
+            }
         }
         return l;
     }
@@ -133,48 +158,70 @@ public static class RechercheVocale
         return l;
     }
 
-    /// <summary>
-    /// Les résultats pour ce qui a été entendu (les plus sûrs d'abord, sans doublon), pour le mode « chant » ou « bible ».
-    /// </summary>
+    public const string Auto = "auto";
+    public sealed record Analyse(List<ResultatCommande> Resultats, ResultatCommande? Ouvrir);
+
     public static List<ResultatCommande> Chercher(Regie regie, string entendu, string mode, string? recueil, int limite = 8)
+        => Analyser(regie, entendu, mode, recueil, limite).Resultats;
+
+    /// <summary>Une citation explicite prime sur les ressemblances. Dans le doute, proposer sans naviguer.</summary>
+    public static Analyse Analyser(Regie regie, string entendu, string mode, string? recueil, int limite = 8)
     {
         var texte = Nettoyer(entendu);
         var res = new List<ResultatCommande>();
-        if (texte.Length == 0) return res;
-        void Ajouter(IEnumerable<ResultatCommande> l)
+        if (texte.Length == 0 || limite <= 0) return new(res, null);
+        var principale = regie.Bibles.Principale;
+        if (mode != Chant)
         {
-            foreach (var r in l)
+            // La plus récente d'abord : le début peut appartenir à l'extrait précédent.
+            foreach (var citation in References(texte).AsEnumerable().Reverse())
             {
-                if (res.Count >= limite) return;
-                if (r.Action != null) continue;
-                if (mode == Bible ? r.Ref == null : r.ChantId == null) continue;
-                if (res.Any(x => x.Titre == r.Titre && x.ChantId == r.ChantId)) continue;
-                res.Add(r);
+                if (Livres.Lire(citation) is not Ref r) continue;
+                if (principale.NombreChapitres(r.B) == 1 && r.C > 1 && r.V1 == 0)
+                    r = new Ref(r.B, 1, r.C, r.C);
+                if (principale.Borner(r) is not Ref valide || (r.V1 > 0 && valide != r)) continue;
+                if (res.Any(x => x.Ref == r)) continue;
+                var lignes = principale.Versets(r.B, r.C);
+                res.Add(new ResultatCommande("BIBLE", Livres.Libelle(r.B, r.C, r.V1, r.V2),
+                    r.V1 == 0 ? $"Chapitre entier · {lignes.Count} versets" : lignes[r.V1 - 1], Ref: r));
+                if (res.Count == limite) break;
+            }
+            if (res.Count > 0) return new(res, res.FirstOrDefault(x => x.Ref is { V1: > 0 }));
+        }
+        if (mode != Bible && texte.Any(char.IsDigit))
+        {
+            var numero = Regex.Match(texte, @"\b(?:chant|cantique|hymne)\s*(?:numéro|n°)?\s*(\d+)\b", RegexOptions.IgnoreCase);
+            var commande = numero.Success ? "chant " + numero.Groups[1].Value : texte;
+            res.AddRange(regie.Commande(commande, recueil, false).Where(x => x.ChantId != null).Take(limite));
+            if (res.Count > 0) return new(res, numero.Success && res.Count == 1 ? res[0] : null);
+        }
+
+        var mots = Recherche.Mots(texte);
+        var candidats = new List<(ResultatCommande Resultat, double Score, bool Sur)>();
+        if (mode != Chant && mots.Count >= 3)
+        {
+            foreach (var v in Recherche.Chercher(ToutesLesBibles(regie), texte, Math.Max(2, limite), out _))
+            {
+                var r = new Ref(v.B, v.C, v.V, v.V);
+                var item = new ResultatCommande("BIBLE", Livres.Libelle(v.B, v.C, v.V), v.Texte, Ref: r);
+                // La recherche biblique accorde jusqu'à 30 % de bonus aux mots consécutifs.
+                candidats.Add((item, v.Note / 1.3, v.Note >= 1.02 && mots.Distinct().Count() >= 5 && principale.Borner(r) == r));
             }
         }
-        if (mode == Bible)
+        if (mode != Bible)
         {
-            foreach (var c in References(texte)) Ajouter(regie.Commande(c, recueil, false));
-            // les mots d'un verset lu, dans toutes les Bibles (même en anglais, en kirundi…)
-            if (Recherche.Mots(texte).Count >= 3)
+            int utiles = mots.Where(w => w.Length >= 3 && !Vides.Contains(w)).Distinct().Count();
+            foreach (var (c, note, extrait) in ChantsProches(regie.Chants.ToArray(), texte))
             {
-                try
-                {
-                    Ajouter(Recherche.Chercher(ToutesLesBibles(regie), texte, limite, out _)
-                        .Select(v => new ResultatCommande("BIBLE", Livres.Libelle(v.B, v.C, v.V), v.Texte, Ref: new Ref(v.B, v.C, v.V, v.V))));
-                }
-                catch (Exception e) { Journal.Erreur("recherche vocale (versets)", e); }
+                var item = new ResultatCommande("CHANT", c.Title, (c.Author.Length > 0 ? c.Author + " · " : "") + "« " + extrait + " »", ChantId: c.Id);
+                candidats.Add((item, note, utiles >= 3 && note >= 0.85));
             }
+            if (candidats.Count == 0 && texte.Length >= 3 && mode == Chant)
+                res.AddRange(regie.Filtrer(texte, null).Take(limite).Select(c => new ResultatCommande("CHANT", c.Title, c.Author, ChantId: c.Id)));
         }
-        else
-        {
-            // un numéro dit (« chant 45 », « wokovu 45 ») : la recherche habituelle le trouve
-            if (texte.Any(char.IsDigit)) Ajouter(regie.Commande(texte, recueil, false));
-            Ajouter(ChantsProches(regie.Chants.ToArray(), texte).Select(x =>
-                new ResultatCommande("CHANT", x.C.Title, (x.C.Author.Length > 0 ? x.C.Author + " · " : "") + "« " + x.Extrait + " »", ChantId: x.C.Id)));
-        }
-        // la recherche habituelle en dernier (paroles dans l'ordre, titres)
-        if (res.Count < limite) Ajouter(regie.Commande(texte, recueil, true));
-        return res;
+        var tries = candidats.OrderByDescending(x => x.Score).ToList();
+        res.AddRange(tries.Take(limite).Select(x => x.Resultat));
+        bool net = tries.Count > 0 && tries[0].Sur && (tries.Count == 1 || tries[0].Score - tries[1].Score >= 0.08);
+        return new(res, net ? tries[0].Resultat : null);
     }
 }

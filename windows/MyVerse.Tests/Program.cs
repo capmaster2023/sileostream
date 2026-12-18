@@ -2041,6 +2041,48 @@ if (Actif())
     Ok(!rg.Commande("bonjour la maison").Any(x => x.Titre == "45 - Ndashima"), "des mots sans rapport ne trouvent pas le chant");
 }
 
+Groupe("Recherche des paroles et écoute continue");
+if (Actif())
+{
+    var don = Donnees.Charger(Temp(), res);
+    var rg = new Regie(don, new Bibles(don));
+    var id = rg.EnregistrerChant(null, "Ma promesse", new List<Section> {
+        new() { Text = "Dans la joie et la peine\nJe serai" },
+        new() { Text = "toujours fidèle\nà Jésus" }
+    }, "Culte");
+    const string demande = "je serai toujorus jesus";
+    Ok(rg.Filtrer(demande, null).Any(x => x.Id == id), "lettres inversées, mots omis et deux diapositives");
+    Ok(rg.Commande(demande).Any(x => x.ChantId == id && x.Sous.Contains("Jésus")), "Ctrl K retrouve la ligne finale");
+    Ok(rg.ChercherChants(demande).Any(x => x.Id == id), "même recherche sur le téléphone");
+    Ok(!rg.Filtrer(demande, "Autre").Any(x => x.Id == id), "respect du recueil");
+    Ok(rg.Commande("toujors").Any(x => x.ChantId == id), "un seul mot mal écrit");
+    Ok(!rg.Filtrer("je serai toujorus moise", null).Any(x => x.Id == id), "pas de correspondance sans le dernier mot");
+    var choix = RechercheVocale.Analyser(rg, "Je serai toujours fidèle à Jésus", RechercheVocale.Auto, null);
+    Ok(choix.Resultats.Any(x => x.ChantId == id), "le mode mixte propose le chant");
+    rg.Trouver(id)!.Sections[1].Text = "sur le chemin";
+    Ok(!rg.Filtrer(demande, null).Any(x => x.Id == id), "une correction invalide les paroles mémorisées");
+
+    var tampon = new TamponVoix(1);
+    float[] BlocSon(int debut, int n) => Enumerable.Range(debut, n).Select(i => (float)i).ToArray();
+    tampon.Ajouter(BlocSon(1, 3));
+    Ok(tampon.Lire(out var perte).SequenceEqual(BlocSon(1, 3)) && !perte, "première analyse");
+    tampon.Ajouter(BlocSon(4, 4)); // micro actif pendant les quatre secondes de calcul
+    Ok(tampon.SecondesNouvelles == 4 && tampon.Lire(out _).SequenceEqual(BlocSon(1, 7)), "rien de perdu pendant le calcul");
+    tampon.Ajouter(BlocSon(8, 18));
+    Ok(tampon.Lire(out _).SequenceEqual(BlocSon(4, 16)) && tampon.Lire(out _).SequenceEqual(BlocSon(16, 10)), "retard rattrapé avec chevauchement");
+    Ok(tampon.Lire(out _).Length == 0, "pas de transcription sans nouvel audio");
+    tampon.Ajouter(BlocSon(26, 64));
+    Ok(tampon.Lire(out perte).Length == 16 && perte, "surcharge signalée et mémoire bornée");
+
+    var cite = RechercheVocale.Analyser(rg, "Jean chapitre trois verset seize", RechercheVocale.Auto, null);
+    Ok(cite.Ouvrir?.Ref is { B: 42, C: 3, V1: 16 }, "référence en lettres : ouverture automatique");
+    var suite = RechercheVocale.Analyser(rg, "Jean 3:16 puis Romains 8:28", RechercheVocale.Auto, null);
+    Ok(suite.Ouvrir?.Ref is { B: 44, C: 8, V1: 28 }, "la dernière citation prime sur le chevauchement");
+    Ok(RechercheVocale.Analyser(rg, "Jean 3", RechercheVocale.Bible, null).Ouvrir == null, "attendre le verset");
+    Ok(RechercheVocale.Analyser(rg, "Jean 3:999", RechercheVocale.Bible, null).Ouvrir == null, "pas de verset inventé");
+    Ok(RechercheVocale.Analyser(rg, "[Musique]", RechercheVocale.Auto, null).Ouvrir == null && rg.Etat.Vide, "silence et aucune projection");
+}
+
 Groupe("Recherche vocale (2.2.0) : ce qui est entendu devient un chant ou un verset");
 if (Actif())
 {

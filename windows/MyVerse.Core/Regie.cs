@@ -410,12 +410,24 @@ public sealed partial class Regie
     /// Une recherche « 12 » met d'abord les chants n° 12.</summary>
     public List<Chant> Filtrer(string? q, string? recueil)
     {
+        var res = CorrespondancesExactes(q, recueil);
+        if (string.IsNullOrWhiteSpace(q) || q.Trim().Length < 3 || q.All(char.IsDigit)) return res;
+        var vus = res.Select(c => c.Id).ToHashSet();
+        foreach (var (c, _) in ParolesProches(Recherche.Mots(q)))
+            if ((recueil == null || (c.Author ?? "") == recueil) && vus.Add(c.Id)) res.Add(c);
+        return res;
+    }
+
+    List<Chant> CorrespondancesExactes(string? q, string? recueil)
+    {
         var nq = Texte.Norm((q ?? "").Trim());
         var res = Chants.Where(c => (recueil == null || (c.Author ?? "") == recueil) &&
                                     (nq.Length == 0 || Texte.Norm(c.Title + " " + c.Author + " " + string.Join(" ", c.Sections.Select(s => s.Text))).Contains(nq)))
             .OrderBy(c => c.Author ?? "", Comparer<string>.Create(Comparer)).ThenBy(c => c.Title, Comparer<string>.Create(Comparer)).ToList();
         if (Regex.IsMatch((q ?? "").Trim(), @"^\d+$") && int.TryParse(q!.Trim(), out var n))
             res = res.OrderBy(c => Numero(c.Title) == n ? 0 : 1).ToList();
+        else if (nq.Length > 0)
+            res = res.OrderByDescending(c => Texte.Norm(c.Title).Contains(nq)).ToList();
         return res;
     }
 
@@ -438,21 +450,9 @@ public sealed partial class Regie
     public List<Chant> ChercherChants(string? q)
     {
         q = (q ?? "").Trim();
-        List<Chant> res;
-        if (Regex.IsMatch(q, @"^\d+$"))
-        {
-            res = int.TryParse(q, out var n) ? Chants.Where(c => Numero(c.Title) == n).ToList() : new();
-        }
-        else
-        {
-            var nq = Texte.Norm(q);
-            res = nq.Length == 0 ? Chants.ToList() : Chants.Where(c => Texte.Norm(c.Title).Contains(nq)).ToList();
-            if (nq.Length > 0 && res.Count < 50)
-            {
-                var ids = res.Select(c => c.Id).ToHashSet();
-                res.AddRange(Chants.Where(c => !ids.Contains(c.Id) && Texte.Norm(string.Join(" ", c.Sections.Select(s => s.Text))).Contains(nq)));
-            }
-        }
+        var res = q.Length == 0 ? Chants
+            : q.All(char.IsDigit) ? ParNumero(q, null)
+            : Filtrer(q, null);
         return res.Take(60).ToList();
     }
 

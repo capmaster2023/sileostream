@@ -459,7 +459,7 @@ public partial class MainWindow
     {
         if (voix != null)
         {
-            voix.Demander();
+            if (!voix.EnCours) voix.Demander();
             if (voix.WindowState == WindowState.Minimized) voix.WindowState = WindowState.Normal;
             voix.Activate();
             return;
@@ -510,7 +510,7 @@ public partial class MainWindow
         }
         cmdIndex = 0;
         CmdResultatsMaj();
-        if (Recherche.Mots(q).Count < 2) return;
+        if (q.Trim().Length < 3 || q.Trim().All(char.IsDigit)) return;
         List<ResultatCommande> complet;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         try { complet = FiltrerRole(await Task.Run(() => R.Commande(q, recueil, true))); }
