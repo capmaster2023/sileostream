@@ -1053,7 +1053,10 @@ public static class AutoTest
             Ok(Police("Serif").Contains("Literata"), "police Literata incluse");
             Ok(Police("Sans").Contains("Atkinson"), "police Atkinson incluse");
             await Attendre(1500);
-            Capture(w, "00-accueil-culte.png");
+            Ok(w.LivreChoisi.SelectedIndex == 42 && w.ChapitresLivre.Children.Count == 21 && w.ProjeterLecture.IsEnabled,
+                "Livre ouvert : Jean 3, 21 chapitres et sélection prête à projeter");
+            Ok(w.EquipesBtn.IsVisible && w.OngletBible.IsVisible && w.OngletChants.IsVisible, "Livre ouvert : navigation et équipes accessibles");
+            Capture(w, "00-livre-ouvert.png");
             // Les anciens réglages OBS ne doivent ni simuler un écran ouvert, ni polluer l'aperçu.
             App.Donnees.Reglages.Obs.Actif = true;
             App.Donnees.Reglages.Ecran = new EcranChoisi { Mode = "obs" };
@@ -1200,7 +1203,7 @@ public static class AutoTest
             Ok(!w.TestEstNoir, "la diapositive suivante rallume l'écran");
 
             // 3.3 : écran par défaut — un écran principal dans le déroulé ; Retirer de l'écran revient direct dessus
-            Ok(!w.TestBarreLarge, "1.5.0 : barre de gauche étroite, trois pages (Culte, Bibliothèque, Son) (" + (int)w.ActualWidth + " px)");
+            Ok(!w.TestBarreLarge, "Livre ouvert : les pages sont dans la barre du haut (" + (int)w.ActualWidth + " px)");
             var principal = R.AjouterPrincipalAgenda(null);
             await Attendre(400);
             Ok(principal != null && w.TestEcranDefautChoix.Split(" | ").Count(x => x.StartsWith("Fond seul")) == 2,

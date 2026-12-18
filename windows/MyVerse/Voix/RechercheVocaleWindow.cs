@@ -14,7 +14,7 @@ using Whisper.net;
 
 namespace MyVerse.Ui.Voix;
 
-/// <summary>Les réglages de la recherche vocale (micro, langue, modèle, durée, écoute continue).</summary>
+/// <summary>Les réglages de la recherche vocale (micro, langue, modèle).</summary>
 public sealed class ReglagesVoix
 {
     /// <summary>L'identifiant Windows du micro ; vide : celui de Windows par défaut ; « ordinateur » : ce que joue l'ordinateur.</summary>
@@ -23,8 +23,6 @@ public sealed class ReglagesVoix
     public string Langue { get; set; } = "auto";
     /// <summary>« base » (rapide, 142 Mo) ou « small » (plus précis, 466 Mo).</summary>
     public string Modele { get; set; } = "base";
-    public int Secondes { get; set; } = 10;
-    public bool Continue { get; set; }
 
     static string Fichier => Path.Combine(App.Donnees.Dossier, "voix.json");
     public static ReglagesVoix Lire()
@@ -96,17 +94,25 @@ public static class ModeleVoix
         File.Move(partiel, Chemin(nom), true);
     }
 
+    // Une annulation peut précéder de peu la libération native du processeur précédent.
+    static readonly SemaphoreSlim moteur = new(1, 1);
+
     /// <summary>Le texte entendu (16 kHz mono).</summary>
     public static Task<string> ReconnaitreAsync(float[] son, string modele, string langue, string mode, CancellationToken annuler) => Task.Run(async () =>
     {
-        // Whisper veut au moins une seconde de son
-        if (son.Length < 16000) Array.Resize(ref son, 16000);
-        var b = Usine(modele).CreateBuilder().WithThreads(Math.Clamp(Environment.ProcessorCount - 1, 1, 8)).WithNoContext().WithLanguage(langue);
-        if (mode == RechercheVocale.Bible) b = b.WithPrompt("Lecture de la Bible : Jean 3:16, Psaume 23, Romains 8:28, Matthieu 5:3.");
-        using var p = b.Build();
-        var sb = new StringBuilder();
-        await foreach (var s in p.ProcessAsync(son, annuler)) sb.Append(s.Text).Append(' ');
-        return sb.ToString().Trim();
+        await moteur.WaitAsync(annuler);
+        try
+        {
+            if (son.Length < 16000) Array.Resize(ref son, 16000);
+            var b = Usine(modele).CreateBuilder().WithThreads(Math.Clamp(Environment.ProcessorCount - 1, 1, 8)).WithNoContext().WithLanguage(langue);
+            // Ne pas suggérer de références précises : Whisper pourrait les répéter dans un silence.
+            if (mode == RechercheVocale.Bible && langue == "fr") b = b.WithPrompt("Lecture biblique, chapitre et verset.");
+            using var p = b.Build();
+            var sb = new StringBuilder();
+            await foreach (var s in p.ProcessAsync(son, annuler)) sb.Append(s.Text).Append(' ');
+            return sb.ToString().Trim();
+        }
+        finally { moteur.Release(); }
     }, annuler);
 }
 
@@ -115,7 +121,7 @@ public sealed class EcouteMicro : IDisposable
 {
     readonly IWaveIn capture;
     readonly WaveFormat format;
-    readonly List<float> mono = new();
+    readonly TamponVoix mono;
     public double NiveauDb { get; private set; } = -90;
     public string? Erreur { get; private set; }
 
@@ -129,12 +135,14 @@ public sealed class EcouteMicro : IDisposable
             capture = new WasapiCapture(d);
         }
         format = capture.WaveFormat;
+        mono = new TamponVoix(format.SampleRate);
         capture.DataAvailable += (_, a) => Recevoir(a.Buffer, a.BytesRecorded);
-        capture.RecordingStopped += (_, a) => { if (a.Exception != null) Erreur = a.Exception.Message; };
-        capture.StartRecording();
+        capture.RecordingStopped += (_, a) => { Erreur = a.Exception?.Message ?? "capture interrompue"; };
+        try { capture.StartRecording(); }
+        catch { capture.Dispose(); throw; }
     }
 
-    public double Secondes { get { lock (mono) return (double)mono.Count / Math.Max(1, format.SampleRate); } }
+    public double Secondes => mono.SecondesNouvelles;
 
     static readonly Guid Flottant = new("00000003-0000-0010-8000-00aa00389b71");
 
@@ -163,15 +171,15 @@ public sealed class EcouteMicro : IDisposable
             t[i] = somme / ch;
             crete = Math.Max(crete, Math.Abs(t[i]));
         }
-        lock (mono) mono.AddRange(t);
+        mono.Ajouter(t);
         NiveauDb = crete > 1e-5 ? 20 * Math.Log10(crete) : -90;
     }
 
     /// <summary>Le son entendu, en 16 kHz mono (ce que Whisper attend).</summary>
-    public float[] Son16k()
+    public float[] Son16k() => Son16k(out _);
+    public float[] Son16k(out bool perte)
     {
-        float[] s;
-        lock (mono) s = mono.ToArray();
+        float[] s = mono.Lire(out perte);
         int de = Math.Max(1, format.SampleRate);
         if (de == 16000) return s;
         // un passe-bas simple (moyenne glissante) puis une interpolation linéaire
@@ -209,9 +217,7 @@ public sealed class EcouteMicro : IDisposable
 }
 
 /// <summary>
-/// Siloé Stream 2.2.0 : la recherche vocale. Le petit micro de la barre de recherche demande « Chant ou Bible ? », écoute (le chant
-/// de l'assemblée, ou la prédication), reconnaît ce qui est dit sur le PC (Whisper) et propose le chant ou le verset : un clic y va,
-/// le montre ou l'ajoute au programme. L'écoute continue suit la prédication (un nouveau verset à chaque fois qu'il est cité).
+/// Écoute continue sur le PC. Ouvre les résultats fiables dans la bibliothèque sans les projeter.
 /// </summary>
 public sealed class RechercheVocaleWindow : FenetreDialogue
 {
@@ -227,7 +233,17 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
     readonly TextBlock texteModele = new() { FontSize = 13.5, TextWrapping = TextWrapping.Wrap, LineHeight = 20 };
     readonly Vumetre vumetre = new(10) { Margin = new Thickness(0, 12, 0, 0) };
     readonly Button maintenant, arreter, encore, changerMode;
-    readonly CheckBox continu;
+    readonly TextBlock avertissement = new() { TextWrapping = TextWrapping.Wrap, Foreground = P("Danger") };
+    ResultatCommande? derniere;
+    string modeleActif = "base";
+    public event Action<bool>? EcouteChange;
+    public void ArreterDepuisRegie()
+    {
+        Arreter();
+        etat.Text = "Écoute arrêtée.";
+        MajBoutons();
+    }
+    public bool EnCours => micro != null || travail != null;
     readonly DispatcherTimer tic = new() { Interval = TimeSpan.FromMilliseconds(50) };
     string mode = RechercheVocale.Chant;
     EcouteMicro? micro;
@@ -246,8 +262,8 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
         var racine = new StackPanel { Margin = new Thickness(24, 20, 24, 20) };
 
         // ------------------------------------------------------------ « Chant ou Bible ? »
-        choix.Children.Add(new TextBlock { Text = "Que faut-il reconnaître ?", Style = S("Titre2") });
-        choix.Children.Add(new TextBlock { Text = "Siloé Stream écoute, reconnaît ce qui est dit ou chanté (sur ce PC, sans Internet) et trouve le chant ou le verset.", Style = S("Muet"), FontSize = 13.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 14) });
+        choix.Children.Add(new TextBlock { Text = "Écoute en continu", Style = S("Titre2") });
+        choix.Children.Add(new TextBlock { Text = "Le micro reste ouvert jusqu’à l’arrêt. Les résultats fiables s’ouvrent dans la bibliothèque. Vous gardez la main sur la projection.", Style = S("Muet"), FontSize = 13.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 14) });
         var deux = new UniformGrid { Columns = 2 };
         Button Grand(string titre, string sous, Geometry icone, string couleur, string m)
         {
@@ -265,6 +281,9 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
         var bible = Grand("Bible", "Une référence citée (« Jean 3, 16 ») ou un verset lu pendant la prédication", (Geometry)FindResource("IconeBible"), "TypeLecture", RechercheVocale.Bible);
         bible.Margin = new Thickness(8, 0, 0, 0);
         deux.Children.Add(bible);
+        var auto = new Button { Style = S("BtnOr"), Content = "Écouter la Bible et les chants", Height = 46, Margin = new Thickness(0, 0, 0, 12) };
+        auto.Click += (_, _) => Commencer(RechercheVocale.Auto);
+        choix.Children.Add(auto);
         choix.Children.Add(deux);
         racine.Children.Add(choix);
 
@@ -288,15 +307,17 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
         ecoute.Children.Add(etat);
         ecoute.Children.Add(vumetre);
         ecoute.Children.Add(temps);
+        ecoute.Children.Add(avertissement);
+        ecoute.Children.Add(new TextBlock { Text = "Les résultats fiables s’ouvrent sans être projetés. Arrêter coupe le micro.", Style = S("Muet"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
         var boutons = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
         maintenant = new Button { Style = S("BtnOr"), Content = "Chercher maintenant", Height = 38, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 8) };
         arreter = new Button { Style = S("Btn"), Content = "Arrêter", Height = 38, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 8) };
         encore = new Button { Style = S("BtnOr"), Content = "Écouter encore", Height = 38, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 8) };
         changerMode = new Button { Style = S("Btn"), Height = 38, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(0, 0, 8, 8) };
-        maintenant.Click += (_, _) => FinEcoute();
-        arreter.Click += (_, _) => { r.Continue = false; continu!.IsChecked = false; Arreter(); etat.Text = "Écoute arrêtée."; MajBoutons(); };
+        maintenant.Click += (_, _) => Analyser();
+        arreter.Click += (_, _) => ArreterDepuisRegie();
         encore.Click += (_, _) => Commencer(mode);
-        changerMode.Click += (_, _) => Commencer(mode == RechercheVocale.Chant ? RechercheVocale.Bible : RechercheVocale.Chant);
+        changerMode.Click += (_, _) => Demander();
         boutons.Children.Add(maintenant);
         boutons.Children.Add(arreter);
         boutons.Children.Add(encore);
@@ -332,17 +353,7 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
         precision.SelectedIndex = r.Modele == "small" ? 1 : 0;
         precision.SelectionChanged += (_, _) => { r.Modele = (string)((ComboBoxItem)precision.SelectedItem).Tag; r.Sauver(); };
         pr.Children.Add(precision);
-        var duree = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = P("Brume"), Margin = new Thickness(0, 10, 0, 4) };
-        var curseur = new Slider { Minimum = 4, Maximum = 25, Value = Math.Clamp(r.Secondes, 4, 25), SmallChange = 1, IsSnapToTickEnabled = true, TickFrequency = 1 };
-        void Duree() => duree.Text = $"Durée d'écoute : {curseur.Value:0} s";
-        Duree();
-        curseur.ValueChanged += (_, _) => { r.Secondes = (int)curseur.Value; r.Sauver(); Duree(); };
-        pr.Children.Add(duree);
-        pr.Children.Add(curseur);
-        continu = new CheckBox { Content = "Écoute continue (suivre la prédication : un nouveau résultat à chaque écoute)", IsChecked = r.Continue, Margin = new Thickness(0, 12, 0, 0) };
-        continu.Checked += (_, _) => { r.Continue = true; r.Sauver(); };
-        continu.Unchecked += (_, _) => { r.Continue = false; r.Sauver(); };
-        pr.Children.Add(continu);
+        pr.Children.Add(Libelle("Le micro et le modèle choisis s’appliquent à la prochaine écoute."));
         reglages.Content = pr;
         racine.Children.Add(reglages);
 
@@ -369,9 +380,9 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
     {
         bool ecoutant = micro != null;
         maintenant.Visibility = arreter.Visibility = ecoutant || reconnaissance ? Visibility.Visible : Visibility.Collapsed;
-        maintenant.IsEnabled = ecoutant;
+        maintenant.IsEnabled = ecoutant && !reconnaissance && micro!.Secondes >= 0.5;
         encore.Visibility = !ecoutant && !reconnaissance ? Visibility.Visible : Visibility.Collapsed;
-        changerMode.Content = mode == RechercheVocale.Chant ? "Chercher un verset à la place" : "Chercher un chant à la place";
+        changerMode.Content = "Changer de mode";
         changerMode.Visibility = encore.Visibility;
         vumetre.Visibility = temps.Visibility = ecoutant ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -393,6 +404,8 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
         ecoute.Visibility = Visibility.Visible;
         resultats.Children.Clear();
         entendu.Text = "";
+        avertissement.Text = "";
+        modeleActif = r.Modele;
         try { micro = new EcouteMicro(r.Peripherique); }
         catch (Exception e)
         {
@@ -403,69 +416,104 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
             return;
         }
         etat.Foreground = P("Blanc");
-        etat.Text = mode == RechercheVocale.Chant ? "J'écoute le chant…" : "J'écoute la prédication…";
-        temps.Maximum = r.Secondes;
+        etat.Text = "Écoute en continu…";
+        temps.Maximum = 3;
         temps.Value = 0;
         tic.Start();
+        EcouteChange?.Invoke(true);
         MajBoutons();
     }
 
     void Battre()
     {
         if (micro == null) return;
+        if (micro.Erreur is string erreur)
+        {
+            Arreter();
+            etat.Text = "Le micro s'est arrêté : " + erreur;
+            etat.Foreground = P("Danger");
+            MajBoutons();
+            return;
+        }
         vumetre.Niveau(micro.NiveauDb);
         double s = micro.Secondes;
         temps.Value = Math.Min(s, temps.Maximum);
-        etat.Text = (mode == RechercheVocale.Chant ? "J'écoute le chant… " : "J'écoute la prédication… ") + $"{Math.Max(0, r.Secondes - s):0} s";
-        if (micro.Erreur != null) { etat.Text = "Le micro s'est arrêté : " + micro.Erreur; Arreter(); MajBoutons(); return; }
-        if (s >= r.Secondes) FinEcoute();
+        maintenant.IsEnabled = !reconnaissance && s >= 0.5;
+        if (!reconnaissance && s >= temps.Maximum) Analyser();
     }
 
     void Arreter()
     {
         tic.Stop();
+        var precedent = travail;
+        travail = null;
+        precedent?.Cancel();
         micro?.Dispose();
         micro = null;
-        travail?.Cancel();
-        travail = null;
         reconnaissance = false;
+        derniere = null;
+        EcouteChange?.Invoke(false);
     }
 
-    async void FinEcoute()
+    async void Analyser()
     {
-        if (micro == null) return;
-        tic.Stop();
-        var son = micro.Son16k();
-        micro.Dispose();
-        micro = null;
+        if (micro == null || reconnaissance || micro.Secondes < 0.5) return;
         reconnaissance = true;
-        MajBoutons();
-        etat.Text = "Je reconnais…";
-        travail = new CancellationTokenSource();
-        var jeton = travail.Token;
-        string texte;
-        try { texte = await ModeleVoix.ReconnaitreAsync(son, r.Modele, r.Langue, mode, jeton); }
-        catch (OperationCanceledException) { return; }
+        maintenant.IsEnabled = false;
+        var session = micro;
+        using var analyse = new CancellationTokenSource();
+        travail = analyse;
+        var jeton = analyse.Token;
+        var langue = r.Langue;
+        var nom = modeleActif;
+        var type = mode;
+        var rec = App.Donnees.Reglages.Recueil;
+        etat.Text = "Écoute en continu · analyse en cours…";
+        try
+        {
+            var son = session.Son16k(out bool perte);
+            if (perte)
+            {
+                Journal.Info("recherche vocale : retard supérieur à une minute");
+                avertissement.Text = "Analyse trop lente. Un passage audio a été perdu. Choisissez le modèle rapide.";
+            }
+            string texte = son.Any(x => Math.Abs(x) > 0.0001f)
+                ? await ModeleVoix.ReconnaitreAsync(son, nom, langue, type, jeton) : "";
+            jeton.ThrowIfCancellationRequested();
+            var propre = RechercheVocale.Nettoyer(texte);
+            etat.Text = "Écoute en continu…";
+            if (propre.Length == 0) return;
+            var reponse = await Task.Run(() => RechercheVocale.Analyser(App.Regie, propre, type, rec.Length > 0 ? rec : null), jeton);
+            jeton.ThrowIfCancellationRequested();
+            entendu.Text = "Entendu : « " + propre + " »";
+            if (reponse.Resultats.Count > 0) Resultats(reponse.Resultats);
+            if (reponse.Ouvrir is { } cible && Owner is MainWindow mw)
+            {
+                if (derniere == null || cible.Ref != derniere.Ref || cible.ChantId != derniere.ChantId)
+                {
+                    derniere = cible;
+                    mw.ExecuterResultat(cible, "aller");
+                }
+                etat.Text = "Écoute en continu · " + cible.Titre;
+            }
+            else if (reponse.Resultats.Count > 0) etat.Text = "Écoute en continu · à confirmer";
+        }
+        catch (OperationCanceledException) when (jeton.IsCancellationRequested) { }
         catch (Exception e)
         {
+            if (jeton.IsCancellationRequested) return;
             Journal.Erreur("recherche vocale : reconnaissance", e);
-            reconnaissance = false;
-            etat.Text = "La reconnaissance a échoué : " + e.Message;
-            etat.Foreground = P("Danger");
-            MajBoutons();
-            return;
+            etat.Text = "Écoute en continu · nouvel essai après une erreur";
         }
-        if (jeton.IsCancellationRequested) return;
-        reconnaissance = false;
-        var propre = RechercheVocale.Nettoyer(texte);
-        entendu.Text = propre.Length > 0 ? "Entendu : « " + propre + " »" : "Rien de clair n'a été entendu (trop de bruit, ou personne ne parlait).";
-        var rec = App.Donnees.Reglages.Recueil;
-        var l = propre.Length == 0 ? new List<ResultatCommande>() : await Task.Run(() => RechercheVocale.Chercher(App.Regie, propre, mode, rec.Length > 0 ? rec : null));
-        Journal.Info($"recherche vocale ({mode}) : « {propre} » → {l.Count} résultat(s)");
-        etat.Text = l.Count > 0 ? (mode == RechercheVocale.Chant ? "Le chant est peut-être :" : "Le verset est peut-être :") : propre.Length > 0 ? "Rien trouvé pour ce qui a été entendu." : "Rien trouvé.";
-        Resultats(l);
-        MajBoutons();
-        if (r.Continue && IsVisible) Commencer(mode);
+        finally
+        {
+            if (travail == analyse)
+            {
+                travail = null;
+                reconnaissance = false;
+                MajBoutons();
+            }
+        }
     }
 
     void Resultats(List<ResultatCommande> l)
@@ -500,13 +548,17 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
 
     async void Telecharger(string nom)
     {
+        if (travail != null) return;
         telechargement.Visibility = Visibility.Visible;
         telechargement.Value = 0;
         texteModele.Text = $"Téléchargement du modèle ({ModeleVoix.Taille(nom)})… Vous pouvez continuer à utiliser Siloé Stream.";
-        travail = new CancellationTokenSource();
+        using var chargement = new CancellationTokenSource();
+        travail = chargement;
         try
         {
-            await ModeleVoix.TelechargerAsync(nom, new Progress<double>(v => telechargement.Value = v), travail.Token);
+            await ModeleVoix.TelechargerAsync(nom, new Progress<double>(v => telechargement.Value = v), chargement.Token);
+            chargement.Token.ThrowIfCancellationRequested();
+            travail = null;
             r.Modele = nom;
             r.Sauver();
             telechargement.Visibility = Visibility.Collapsed;
@@ -515,6 +567,8 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
         catch (OperationCanceledException) { }
         catch (Exception e)
         {
+            if (chargement.IsCancellationRequested) return;
+            travail = null;
             Journal.Erreur("recherche vocale : téléchargement du modèle", e);
             texteModele.Text = "Le téléchargement a échoué : " + e.Message + " (Internet ?). Réessayez.";
             telechargement.Visibility = Visibility.Collapsed;

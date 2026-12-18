@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 
 namespace MyVerse;
@@ -512,17 +511,20 @@ public sealed partial class Regie
 
         // titre ou paroles d'un chant
         if (n.Length >= 3)
-            foreach (var c in Filtrer(q, null).Take(8))
+            foreach (var c in CorrespondancesExactes(q, null).Take(8))
                 if (vus.Add(c.Id) && res.Count < 9)
                     res.Add(new ResultatCommande("CHANT", c.Title, c.Author.Length > 0 ? c.Author : "Sans recueil", ChantId: c.Id));
 
         // 1.4.0 : paroles mal écrites (« je lava vers dieu » trouve « je leva les yeux vers Dieu »)
         var mots = Recherche.Mots(q);
         if (!complet) return res;
-        if (mots.Count >= 2 && res.Count < 9)
-            foreach (var (c, extrait) in ParolesProches(mots).Take(6))
-                if (vus.Add(c.Id) && res.Count < 9)
+        if (mots.Count > 0 && n.Length >= 3 && !q.Any(char.IsDigit) && res.Count < 9)
+            foreach (var (c, extrait) in ParolesProches(mots))
+            {
+                if (res.Count >= 9) break;
+                if (vus.Add(c.Id))
                     res.Add(new ResultatCommande("CHANT", c.Title, (c.Author.Length > 0 ? c.Author + " · " : "") + "« " + extrait + " »", ChantId: c.Id));
+            }
 
         // 1.4.0 : mots d'un verset (même mal écrits), quand ce n'est pas une référence
         if (mots.Count >= 3 && !res.Any(x => x.Type == "BIBLE") && res.Count < 9)
@@ -558,46 +560,4 @@ public sealed partial class Regie
         return res.OrderBy(x => x.D).Select(x => x.R).ToList();
     }
 
-    /// <summary>
-    /// Chants dont les paroles contiennent les mots cherchés dans l'ordre, chacun pouvant avoir une faute de frappe
-    /// (1 pour un mot de 3 à 5 lettres, 2 au-delà) et des mots en plus entre eux. Rend aussi la ligne trouvée.
-    /// </summary>
-    public IEnumerable<(Chant C, string Extrait)> ParolesProches(List<string> q)
-    {
-        var res = new List<(Chant, string, int)>();
-        foreach (var c in Chants.ToArray())
-        {
-            foreach (var sec in c.Sections.ToArray())
-                foreach (var (ligne, lm) in LignesDe(sec))
-                {
-                    int i = 0, cout = 0, saut = 0;
-                    foreach (var w in q)
-                    {
-                        int tol = w.Length >= 6 ? 2 : w.Length >= 3 ? 1 : 0, j = i, trouve = -1;
-                        for (; j < lm.Count && j <= i + 3; j++)
-                        {
-                            int d = Recherche.Distance(w, lm[j], tol);
-                            if (d <= tol) { trouve = j; cout += d; saut += j - i; break; }
-                        }
-                        if (trouve < 0) { cout = -1; break; }
-                        i = trouve + 1;
-                    }
-                    if (cout >= 0) { res.Add((c, ligne, cout * 3 + saut)); goto suivant; }
-                }
-            suivant:;
-        }
-        return res.OrderBy(x => x.Item3).Select(x => (x.Item1, x.Item2));
-    }
-
-    /// <summary>1.5.0 : les lignes d'une strophe et leurs mots, gardés tant que le texte ne change pas (la recherche ne refait pas tout à chaque touche).</summary>
-    sealed class LignesSection { public string Texte = ""; public (string Ligne, List<string> Mots)[] Lignes = Array.Empty<(string, List<string>)>(); }
-    static readonly ConditionalWeakTable<Section, LignesSection> lignesSections = new();
-    static (string Ligne, List<string> Mots)[] LignesDe(Section s)
-    {
-        var t = s.Text ?? "";
-        if (lignesSections.TryGetValue(s, out var c) && ReferenceEquals(c.Texte, t)) return c.Lignes;
-        var l = t.Split('\n').Select(x => (x.Trim(), Recherche.Mots(x))).Where(x => x.Item2.Count > 0).ToArray();
-        lignesSections.AddOrUpdate(s, new LignesSection { Texte = t, Lignes = l });
-        return l;
-    }
 }

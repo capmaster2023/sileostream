@@ -38,15 +38,14 @@ public partial class MainWindow
         var pages = Roles.Pages(role);
         static Visibility V(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
         OngletAgenda.Visibility = V(pages.Contains("agenda"));
-        OngletBiblio.Visibility = V(pages.Contains("bible") || pages.Contains("chants"));
-        OngletMediasRail.Visibility = V(pages.Contains("annonces"));
+        OngletAnnonces.Visibility = V(pages.Contains("annonces"));
         OngletSon.Visibility = V(pages.Contains("son"));
         OngletMontage.Visibility = V(pages.Contains("montage"));
         OngletMiniature.Visibility = V(pages.Contains("miniature"));
         OngletReglages.Visibility = V(pages.Contains("reglages"));
-        SegBible.Visibility = V(pages.Contains("bible"));
-        SegChants.Visibility = V(pages.Contains("chants"));
-        SegMedias.Visibility = V(pages.Contains("annonces"));
+        OngletBible.Visibility = V(pages.Contains("bible"));
+        OngletChants.Visibility = V(pages.Contains("chants"));
+        EquipesBtn.Visibility = V(ComptesPc.EstAdmin);
 
         // en haut : le téléphone, le direct YouTube et la mise à jour pour l'admin ; la projection et l'écran de scène pour l'affichage aussi
         bool admin = role == Roles.Admin;
@@ -88,7 +87,7 @@ public partial class MainWindow
         if (compteBtn != null || ThemeBtn.Parent is not Panel bas) return;
         compteBtn = new Button
         {
-            Style = Style_("BtnRail"), Content = "Compte",
+            Style = Style_("BtnPlat"), Padding = new Thickness(10, 6, 10, 6), MaxWidth = 100, Content = "Compte",
             Tag = Geometry.Parse("M12,12 A4.5,4.5 0 1 0 12,3 A4.5,4.5 0 1 0 12,12 Z M4,21 C4,17 7.6,14.5 12,14.5 C16.4,14.5 20,17 20,21"),
         };
         compteBtn.Click += (_, _) => MenuCompte();
@@ -108,7 +107,7 @@ public partial class MainWindow
 
     void MenuCompte()
     {
-        var m = new ContextMenu { PlacementTarget = compteBtn, Placement = PlacementMode.Right };
+        var m = new ContextMenu { PlacementTarget = compteBtn, Placement = PlacementMode.Bottom };
         if (ComptesPc.Session is { } s)
         {
             m.Items.Add(new MenuItem { Header = $"{(s.Nom.Length > 0 ? s.Nom : s.Email)} · {s.Email}", IsEnabled = false });
@@ -148,10 +147,11 @@ public partial class MainWindow
         var pages = Roles.Pages(role);
         static string V(UIElement e) => e.Visibility == Visibility.Visible ? "1" : "0";
         OngletAgenda.Visibility = pages.Contains("agenda") ? Visibility.Visible : Visibility.Collapsed;
-        OngletBiblio.Visibility = pages.Contains("bible") || pages.Contains("chants") ? Visibility.Visible : Visibility.Collapsed;
-        OngletMediasRail.Visibility = pages.Contains("annonces") ? Visibility.Visible : Visibility.Collapsed;
+        OngletBible.Visibility = pages.Contains("bible") ? Visibility.Visible : Visibility.Collapsed;
+        OngletChants.Visibility = pages.Contains("chants") ? Visibility.Visible : Visibility.Collapsed;
+        OngletAnnonces.Visibility = pages.Contains("annonces") ? Visibility.Visible : Visibility.Collapsed;
         OngletSon.Visibility = pages.Contains("son") ? Visibility.Visible : Visibility.Collapsed;
         OngletReglages.Visibility = pages.Contains("reglages") ? Visibility.Visible : Visibility.Collapsed;
-        return $"{V(OngletAgenda)}{V(OngletBiblio)}{V(OngletMediasRail)}{V(OngletSon)}{V(OngletReglages)}";
+        return $"{V(OngletAgenda)}{V(OngletBible.Visibility == Visibility.Visible ? OngletBible : OngletChants)}{V(OngletAnnonces)}{V(OngletSon)}{V(OngletReglages)}";
     }
 }
