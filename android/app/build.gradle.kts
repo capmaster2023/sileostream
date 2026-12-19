@@ -19,7 +19,7 @@ android {
         // Siloé Stream 1.0 (dépôt capmaster2023/sileostream) : au-dessus des APK 6xxxxx de l'ancien dépôt,
         // pour s'installer par-dessus l'application existante (même package, même signature)
         versionCode = 700000 + (System.getenv("VERSION_CODE") ?: "0").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "1.3.0"
+        versionName = System.getenv("VERSION_NAME") ?: "4.0.0"
         // Siloé Stream 1.9.5 : pilote UVC natif de la caméra HDMI (src/main/cpp/uvc.c)
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")

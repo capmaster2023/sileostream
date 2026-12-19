@@ -8,10 +8,7 @@
         FontFamily="{StaticResource Ui}" FontSize="15"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal"
         WindowStartupLocation="CenterScreen">
-    <!-- Siloé Stream 1.5.0, design « Télécommande » : trois pages à gauche (Culte, Bibliothèque, Son) ; en haut, le culte, la recherche
-         partout (Ctrl K) et l'état (projecteur, téléphone, écran de scène, heure) ; au centre, l'écran en direct en grand ;
-         à droite, ce qui vient (Ensuite) et les outils de l'écran repliés (style, taille, coin, écran de repos) ;
-         en bas, la télécommande : ce qui est à l'écran, Précédent, le gros Suivant, Noir, Effacer. -->
+    <!-- Livre ouvert : navigation horizontale, chapitres, texte et aperçu en salle. -->
     <Window.Resources>
         <Style x:Key="LigneVerset" TargetType="Border">
             <Setter Property="Padding" Value="12,9" />
@@ -165,57 +162,46 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="ColonneRail" Width="84" />
+            <ColumnDefinition x:Name="ColonneRail" Width="0" />
             <ColumnDefinition x:Name="ColonneGauche" Width="300" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition x:Name="ColonneDroite" Width="300" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
-            <RowDefinition Height="64" />
+            <RowDefinition Height="110" />
             <RowDefinition Height="*" />
             <RowDefinition Height="96" />
         </Grid.RowDefinitions>
 
-        <!-- ==================== barre des pages : Culte, Bibliothèque, Son ==================== -->
-        <Border Grid.RowSpan="3" Background="{StaticResource Rail}" BorderBrush="{StaticResource Nuit3}" BorderThickness="0,0,1,0">
-            <DockPanel Margin="0,10,0,12">
-                <StackPanel DockPanel.Dock="Top">
-                    <Border x:Name="LogoCompact" Width="46" Height="46" HorizontalAlignment="Center" ToolTip="Siloé Stream">
-                        <Image Source="/logo-icone.png" Width="46" Height="46" RenderOptions.BitmapScalingMode="HighQuality" />
-                    </Border>
-                    <Button x:Name="VersionBtn" Style="{StaticResource BtnPlat}" Padding="6,2" Margin="0,5,0,16" FontSize="10.5" Foreground="{StaticResource Brume2}" HorizontalAlignment="Center"
-                            HorizontalContentAlignment="Center" ToolTip="Vérifier les mises à jour" Content="v3" />
-                    <RadioButton x:Name="OngletAgenda" Style="{StaticResource OngletRail}" GroupName="Pages" Content="Culte" Tag="{StaticResource IconeCulte}"
-                                 ToolTip="Le programme du culte et ce qui est à l'écran (Ctrl K pour chercher)" />
-                    <RadioButton x:Name="OngletBiblio" Style="{StaticResource OngletRail}" GroupName="Biblio" Content="Bibliothèque" Tag="{StaticResource IconeBible}"
-                                 ToolTip="La Bible, les chants et les médias (images, vidéos, Zoom, caméras)" />
-                    <!-- 1.8.0 : les médias (caméras, images, vidéos, fenêtres) ont leur bouton -->
-                    <RadioButton x:Name="OngletMediasRail" Style="{StaticResource OngletRail}" GroupName="Medias" Content="Médias" Tag="{StaticResource IconeDisplay}"
-                                 ToolTip="Les médias : caméras, MyCam, images, vidéos, fenêtres (Zoom…)" />
-                    <RadioButton x:Name="OngletSon" Style="{StaticResource OngletRail}" GroupName="Pages" Content="Son" Tag="{StaticResource IconeSon}"
-                                 ToolTip="Les micros, la musique, l'enregistrement du culte et Zoom" />
-                    <!-- 2.2.0 : le montage des enregistrements et la publication sur YouTube -->
-                    <RadioButton x:Name="OngletMontage" Style="{StaticResource OngletRail}" GroupName="Pages" Content="Montage" Tag="{StaticResource IconeMontage}"
-                                 ToolTip="Monter l'enregistrement du culte (couper, titres, logo, fondus) et le publier sur YouTube sans exporter" />
-                    <!-- 2.3.0 : les miniatures YouTube -->
-                    <RadioButton x:Name="OngletMiniature" Style="{StaticResource OngletRail}" GroupName="Pages" Content="Miniature" Tag="{StaticResource IconeMiniature}"
-                                 ToolTip="Créer la miniature YouTube : une image de la vidéo (envoyée depuis Montage), des modèles, du texte à gros contour" />
-                    <!-- 1.5.0 : les pages de la Bibliothèque se choisissent avec ses onglets (en haut de la colonne) -->
-                    <RadioButton x:Name="OngletBible" GroupName="Pages" Visibility="Collapsed" IsChecked="True" />
-                    <RadioButton x:Name="OngletChants" GroupName="Pages" Visibility="Collapsed" />
-                    <RadioButton x:Name="OngletAnnonces" GroupName="Pages" Visibility="Collapsed" />
+        <Border Grid.Column="1" Grid.ColumnSpan="3" VerticalAlignment="Top" Height="50" Background="{StaticResource Page}" BorderBrush="{StaticResource Trait}" BorderThickness="0,0,0,1">
+            <DockPanel Margin="16,0" LastChildFill="True">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="/logo-icone.png" Width="31" Height="31" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <TextBlock Text="Siloé Stream" FontSize="17" FontWeight="ExtraBold" Foreground="{StaticResource Or}" VerticalAlignment="Center" Margin="8,0" />
+                    <Button x:Name="VersionBtn" Style="{StaticResource BtnPlat}" Padding="4" FontSize="11" Foreground="{StaticResource Brume}" ToolTip="Vérifier les mises à jour" />
                 </StackPanel>
-                <StackPanel DockPanel.Dock="Bottom" VerticalAlignment="Bottom">
-                    <Button x:Name="ThemeBtn" Style="{StaticResource BtnRail}" Content="Sombre" Tag="{StaticResource IconeLune}" ToolTip="Passer en mode sombre (aussi dans Réglages › Apparence)" />
-                    <RadioButton x:Name="OngletReglages" Style="{StaticResource OngletRail}" GroupName="Pages" Content="Réglages" Tag="{StaticResource IconeReglages}" Margin="0"
-                                 ToolTip="Apparence, son, projection, téléphone, mise à jour, journal, licences" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="ThemeBtn" Style="{StaticResource BtnPlat}" Padding="8,6" Content="Sombre" />
+                    <Button x:Name="ArretMicro" Style="{StaticResource BtnPetitOr}" Content="Arrêter l’écoute" Visibility="Collapsed" Margin="5,0" ToolTip="Couper le micro de recherche vocale" />
                 </StackPanel>
-                <Border />
+                <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <RadioButton x:Name="OngletBible" GroupName="Pages" Style="{StaticResource Segment}" Width="67" Content="Bible" />
+                        <RadioButton x:Name="OngletChants" GroupName="Pages" Style="{StaticResource Segment}" Width="76" Content="Chants" />
+                        <RadioButton x:Name="OngletAgenda" GroupName="Pages" Style="{StaticResource Segment}" Width="103" Content="Programme" />
+                        <RadioButton x:Name="OngletAnnonces" GroupName="Pages" Style="{StaticResource Segment}" Width="76" Content="Médias" />
+                        <RadioButton x:Name="OngletSon" GroupName="Pages" Style="{StaticResource Segment}" Width="65" Content="Son" />
+                        <RadioButton x:Name="OngletMontage" GroupName="Pages" Style="{StaticResource Segment}" Width="85" Content="Montage" />
+                        <RadioButton x:Name="OngletMiniature" GroupName="Pages" Style="{StaticResource Segment}" Width="103" Content="Miniature" />
+                        <RadioButton x:Name="OngletReglages" GroupName="Pages" Style="{StaticResource Segment}" Width="94" Content="Réglages" />
+                        <Button x:Name="EquipesBtn" Style="{StaticResource BtnPetit}" Content="Équipes" Margin="8,0" ToolTip="Enregistrer ou charger les réglages du jour" />
+                    </StackPanel>
+                </Viewbox>
             </DockPanel>
         </Border>
 
         <!-- ==================== en haut : le culte, la recherche (partout), l'état et l'heure ==================== -->
-        <Border Grid.Column="1" Grid.ColumnSpan="3" Background="{StaticResource Page}" BorderBrush="{StaticResource Nuit3}" BorderThickness="0,0,0,1">
+        <Border Grid.Column="1" Grid.ColumnSpan="3" Margin="0,50,0,0" Background="{StaticResource Page}" BorderBrush="{StaticResource Nuit3}" BorderThickness="0,0,0,1">
             <Grid Margin="14,0,20,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -313,13 +299,6 @@
         <!-- ==================== colonne de gauche : le programme, ou la Bibliothèque et ses onglets ==================== -->
         <Border Grid.Row="1" Grid.Column="1" BorderBrush="{StaticResource Nuit3}" BorderThickness="0,0,1,0">
             <DockPanel>
-                <Border x:Name="BiblioOnglets" DockPanel.Dock="Top" Margin="14,16,14,2" Background="{StaticResource Nuit2}" CornerRadius="10" Padding="3" Visibility="Collapsed">
-                    <UniformGrid Columns="3">
-                        <RadioButton x:Name="SegBible" Style="{StaticResource Segment}" GroupName="Segments" Content="Bible" ToolTip="Les Bibles, les livres, les versets" />
-                        <RadioButton x:Name="SegChants" Style="{StaticResource Segment}" GroupName="Segments" Content="Chants" ToolTip="Les recueils et les chants" />
-                        <RadioButton x:Name="SegMedias" Style="{StaticResource Segment}" GroupName="Segments" Content="Médias" ToolTip="Textes, images, vidéos, Zoom, caméras, MyCam" />
-                    </UniformGrid>
-                </Border>
                 <Grid>
             <!-- Culte : le programme -->
             <Border x:Name="PanneauAgenda" Visibility="Collapsed" Padding="12,18,12,14">
@@ -345,7 +324,12 @@
             <Border x:Name="PanneauBible">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="14,14,14,18">
                     <StackPanel>
-                        <local:Capitales Libelle="Bibles" />
+                        <ComboBox x:Name="LivreChoisi" FontSize="16" FontWeight="SemiBold" MinHeight="38" ToolTip="Choisir le livre" />
+                        <local:Capitales Libelle="Chapitres" Margin="2,20,0,8" />
+                        <ScrollViewer x:Name="DefilChapitres" MaxHeight="228" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <UniformGrid x:Name="ChapitresLivre" Columns="5" />
+                        </ScrollViewer>
+                        <local:Capitales Libelle="Versions" Margin="2,20,0,0" />
                         <StackPanel x:Name="BiblesChoix" Margin="0,10,0,0" />
                         <Grid Margin="0,2,0,0">
                             <Rectangle RadiusX="10" RadiusY="10" Stroke="{StaticResource Brume2}" StrokeDashArray="4 3" StrokeThickness="1" IsHitTestVisible="False" />
@@ -355,10 +339,13 @@
                             <Run Text="Cliquez une Bible pour l'afficher ·" /> <Run Text="2e" FontWeight="Bold" /> <Run Text="= versets bilingues (sous le verset)" />
                         </TextBlock>
                         <Button x:Name="BiblesGerer" Style="{StaticResource BtnLien}" Content="Gérer les Bibles…" Margin="0,8,0,0" ToolTip="Supprimer une Bible, choisir dans une liste" />
+                        <Expander Header="Tous les livres" Margin="0,15,0,0" Foreground="{StaticResource Blanc}">
+                        <StackPanel>
                         <local:Capitales Libelle="Ancien Testament" Margin="0,20,0,8" />
                         <UniformGrid x:Name="LivresAT" Columns="4" />
                         <local:Capitales Libelle="Nouveau Testament" Margin="0,14,0,8" />
                         <UniformGrid x:Name="LivresNT" Columns="4" />
+                        </StackPanel></Expander>
                     </StackPanel>
                 </ScrollViewer>
             </Border>
@@ -440,13 +427,15 @@
                         <!-- chacun prend la place qui reste : le titre se coupe (…) avant de pousser « › » hors de vue -->
                         <DockPanel LastChildFill="False">
                             <Button x:Name="ChapPrec" DockPanel.Dock="Left" Style="{StaticResource BtnPetit}" Content="‹" ToolTip="Chapitre précédent" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <TextBlock x:Name="TitreChap" DockPanel.Dock="Left" Style="{StaticResource GrandTitre}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="TitreChap" FontFamily="{StaticResource Serif}" FontWeight="Normal" FontSize="27" DockPanel.Dock="Left" Style="{StaticResource GrandTitre}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             <Button x:Name="ChapSuiv" DockPanel.Dock="Left" Style="{StaticResource BtnPetit}" Content="›" ToolTip="Chapitre suivant" Visibility="Collapsed" VerticalAlignment="Center" Margin="10,0,0,0" />
                         </DockPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <WrapPanel Margin="0,8,0,0">
+                            <Button x:Name="PoliceMoins" Content="A−" Style="{StaticResource BtnPetit}" ToolTip="Réduire le texte de lecture" Margin="0,0,4,0" />
+                            <Button x:Name="PolicePlus" Content="A+" Style="{StaticResource BtnPetit}" ToolTip="Agrandir le texte de lecture" Margin="0,0,8,0" />
                             <Button x:Name="AgendaAjoutBible" Style="{StaticResource BtnPetit}" Content="+ Programme" ToolTip="Ajouter les versets choisis (ou le chapitre) au programme du culte" VerticalAlignment="Center" />
                             <TextBlock x:Name="VersionsLab" Style="{StaticResource Muet}" VerticalAlignment="Center" Text="Version : LSG" Margin="12,0,0,0" TextWrapping="NoWrap" />
-                        </StackPanel>
+                        </WrapPanel>
                     </StackPanel>
                     <!-- Chants : le chant ouvert -->
                     <StackPanel x:Name="TeteChants" Margin="0,3,0,0">
@@ -545,11 +534,12 @@
                 </DockPanel>
 
                 <!-- Bible : les versets du chapitre ou les résultats de la recherche -->
-                <Border x:Name="CentreBible" Style="{StaticResource Carte}" Padding="8" Margin="24,0,22,20">
+                <DockPanel x:Name="CentreBible" Margin="17,0,17,14">
+                    <Button x:Name="ProjeterLecture" DockPanel.Dock="Bottom" Height="46" Margin="6,9,6,0" Style="{StaticResource BtnOr}" Content="Projeter la sélection" />
                     <ScrollViewer x:Name="DefilVersets" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,4,0">
-                        <StackPanel x:Name="Versets" MaxWidth="1300" />
+                        <StackPanel x:Name="Versets" MaxWidth="950" />
                     </ScrollViewer>
-                </Border>
+                </DockPanel>
 
                 <!-- Chants : les strophes du chant ouvert -->
                 <ScrollViewer x:Name="DefilSections" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,0,12,20">
@@ -596,7 +586,7 @@
         <Border x:Name="PanneauMiniature" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Visibility="Collapsed" Background="{StaticResource Page}" />
 
         <!-- ==================== à droite : ce qui vient (Ensuite), puis les outils de l'écran, repliés ==================== -->
-        <Border x:Name="ColonneControle" Grid.Row="1" Grid.Column="3" BorderBrush="{StaticResource Nuit3}" BorderThickness="1,0,0,0">
+        <Border x:Name="ColonneControle" Background="{StaticResource Rail}" Grid.Row="1" Grid.Column="3" BorderBrush="{StaticResource Nuit3}" BorderThickness="1,0,0,0">
             <ScrollViewer x:Name="DefilColonne" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="Colonne" Margin="16,20,18,20">
                     <StackPanel x:Name="ControleHaut" Visibility="Collapsed" />
@@ -607,7 +597,7 @@
                         <DockPanel Margin="0,0,0,8">
                             <TextBlock x:Name="EgliseEtat" DockPanel.Dock="Right" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brume}" VerticalAlignment="Center"
                                        Text="Aperçu seulement" TextTrimming="CharacterEllipsis" MaxWidth="170" />
-                            <TextBlock Text="À L'ÉCRAN" FontSize="12.5" FontWeight="ExtraBold" Foreground="{StaticResource Ecran}" VerticalAlignment="Center" />
+                            <TextBlock Text="Dans la salle" FontSize="14" FontWeight="ExtraBold" Foreground="{StaticResource Ecran}" VerticalAlignment="Center" />
                         </DockPanel>
                         <Border x:Name="EgliseApercu" BorderBrush="{StaticResource Ecran}" BorderThickness="2.5" CornerRadius="10" Background="Black"
                                 ToolTip="À L'ÉCRAN : ce qu'on voit dans l'église (l'écran de projection). Un clic dans le programme ou sur une diapositive l'y met.">
@@ -617,6 +607,10 @@
                                 </Viewbox>
                             </Border>
                         </Border>
+                        <StackPanel x:Name="HistoriqueVoix" Margin="0,12,0,6" Visibility="Collapsed">
+                            <local:Capitales Libelle="Dernières citations" Margin="0,0,0,4" />
+                            <StackPanel x:Name="Citations" />
+                        </StackPanel>
                         <!-- la source principale de l'écran (son écran par défaut) et le bouton pour y revenir -->
                         <DockPanel Margin="0,10,0,0">
                             <Button x:Name="EgliseRetour" DockPanel.Dock="Right" Style="{StaticResource BtnContour}" Height="38" Padding="10,0" Margin="8,0,0,0"

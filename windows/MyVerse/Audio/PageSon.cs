@@ -239,6 +239,7 @@ public sealed class PageSon : Grid
     string signature = "";
     int tic, versionAppareils;
     bool aRefaire = true;
+    public void RechargerEquipe() { aRefaire = true; Maj(); }
 
     public PageSon()
     {
