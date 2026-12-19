@@ -10,84 +10,103 @@ public partial class MainWindow
     bool attenteEquipe;
     static readonly string[] NomsEquipes = { "Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi" };
 
+    DayOfWeek jourEquipe = DateTime.Today.DayOfWeek;
+    string? referenceEquipe;
+    string NomEquipe => "Équipe du " + NomsEquipes[(int)jourEquipe].ToLowerInvariant();
+    bool EquipeModifiee => referenceEquipe != null && referenceEquipe != R.EtatEquipe();
+
+    internal void MarquerEquipeEnregistree()
+    {
+        referenceEquipe = R.EtatEquipe();
+        EnregistrerEquipeBtn.Visibility = Visibility.Collapsed;
+        AgendaTitre.Text = NomEquipe;
+    }
+
+    internal void VerifierEquipe()
+    {
+        bool changement = ComptesPc.EstAdmin && EquipeModifiee;
+        EnregistrerEquipeBtn.Visibility = changement ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     void InitEquipes()
     {
-        EquipesBtn.Click += (_, _) => MenuEquipes();
+        EquipesBtn.Click += (_, _) => MenuEquipes(EquipesBtn);
+        EnregistrerEquipeBtn.Click += (_, _) => SauverJour();
+        R.AgendaChange += VerifierEquipe;
+        R.Change += VerifierEquipe;
         minuterieHorloge.Tick += (_, _) =>
         {
-            var aujourdhui = DateTime.Today;
-            if (aujourdhui == dernierJour && !attenteEquipe) return;
-            bool nouveau = dernierJour != aujourdhui;
-            dernierJour = aujourdhui;
-            attenteEquipe = R.JourConfigure(aujourdhui.DayOfWeek);
-            if (!attenteEquipe) return;
-            if (EquipeOccupee())
+            // Les modifications du mélangeur ne lèvent pas toutes un événement de régie.
+            VerifierEquipe();
+            var maintenant = DateTime.Today;
+            bool nouveau = dernierJour != maintenant;
+            if (nouveau)
             {
-                if (nouveau) Toast("Changement d’équipe en attente de la fin du direct, de l’enregistrement ou de la projection.");
+                dernierJour = maintenant;
+                attenteEquipe = jourEquipe != maintenant.DayOfWeek;
+            }
+            if (!attenteEquipe) return;
+            if (EquipeOccupee() || EquipeModifiee)
+            {
+                if (nouveau) Toast("L’équipe changera après la fin du direct et l’enregistrement des modifications.");
                 return;
             }
-            ChargerJour(aujourdhui.DayOfWeek);
+            ChargerJour(maintenant.DayOfWeek);
         };
     }
 
-    bool EquipeOccupee() => App.Direct.EnDirect || App.Audio.Recorder.AnyBusy || App.Audio.DestinationsActives.Count > 0
+    bool EquipeOccupee() => DiapoActive != null || App.Direct.EnDirect || App.Audio.Recorder.AnyBusy || App.Audio.DestinationsActives.Count > 0
         || !IsEnabled || editionChant || R.Etat.AvecCalques || (!R.Etat.Vide && R.Cible is not CibleDefaut);
 
-    void MenuEquipes()
+    void MenuEquipes(Button ancre)
     {
-        if (!ComptesPc.EstAdmin) return;
+        if (!ComptesPc.EstAdmin) { MenuAgendas(); return; }
         var m = new ContextMenu();
-        m.Items.Add(new MenuItem { Header = "Programme, Bible, recueil, projection, son et caméras", IsEnabled = false });
-        m.Items.Add(new Separator());
         foreach (int i in new[] { 1, 2, 3, 4, 5, 6, 0 })
         {
             var jour = (DayOfWeek)i;
-            string nom = NomsEquipes[i];
-            var programme = R.ProgrammeEquipe(jour);
-            bool present = R.JourConfigure(jour);
-            var ligne = new MenuItem
-            {
-                Header = nom + (jour == DateTime.Today.DayOfWeek ? " (aujourd’hui)" : "") + "    ·    " +
-                    (programme?.Nom ?? (present ? "Programme supprimé" : "Non configuré")),
-                FontWeight = jour == DateTime.Today.DayOfWeek ? FontWeights.Bold : FontWeights.Normal
-            };
-            ligne.Items.Add(Article("Enregistrer les réglages actuels pour " + nom.ToLowerInvariant(), () =>
-            {
-                var autre = Enum.GetValues<DayOfWeek>().FirstOrDefault(j => j != jour && R.ProgrammeEquipe(j)?.Id == R.Agenda.Id, jour);
-                string partage = autre == jour ? "" : $"\n\nLe programme est aussi utilisé le {NomsEquipes[(int)autre].ToLowerInvariant()}. Créez un nouveau culte pour avoir deux listes distinctes.";
-                if (!Dialogue.Confirmer(this, $"{nom} chaque semaine\n\nLe programme « {R.Agenda.Nom} » reste modifiable. Les réglages actuels de Bible, recueil, projection, son et caméras seront mémorisés. Pour les mettre à jour, réenregistrez ce jour." + partage,
-                    present ? "Remplacer le profil" : "Enregistrer")) return;
-                SauverJour(jour, false);
-            }));
-            if (programme != null) ligne.Items.Add(Article("Charger maintenant", () => ChargerJour(jour)));
-            if (present) ligne.Items.Add(Article("Désactiver ce jour", () =>
-            {
-                if (Dialogue.Confirmer(this, $"Retirer le profil du {nom.ToLowerInvariant()} ? Le programme reste disponible.", "Désactiver"))
-                    SauverJour(jour, true);
-            }));
+            var nom = NomsEquipes[i] + (jour == DateTime.Today.DayOfWeek ? "   (aujourd’hui)" : "");
+            var ligne = Article(nom, () => ChargerJour(jour), jour == jourEquipe);
+            ligne.ToolTip = R.ProgrammeEquipe(jour)?.Nom ?? "Préparer cette équipe";
             m.Items.Add(ligne);
         }
-        Ouvrir(m, EquipesBtn, PlacementMode.Bottom);
+        m.Items.Add(new Separator());
+        m.Items.Add(Article("Gérer les programmes…", MenuAgendas));
+        if (R.JourConfigure(jourEquipe))
+            m.Items.Add(Article("Désactiver ce profil…", () =>
+            {
+                if (!Dialogue.Confirmer(this, $"Retirer les réglages de l’équipe du {NomsEquipes[(int)jourEquipe].ToLowerInvariant()} ? Le programme reste disponible.", "Désactiver")) return;
+                try { R.EnregistrerEquipe(jourEquipe, true); MarquerEquipeEnregistree(); }
+                catch (Exception ex) { Toast(ex.Message); }
+            }));
+        Ouvrir(m, ancre, ancre == AgendaMenu ? PlacementMode.Bottom : PlacementMode.Right);
     }
 
-    void SauverJour(DayOfWeek jour, bool retirer)
+    internal bool SauverJour()
     {
+        if (!ComptesPc.EstAdmin) return false;
         try
         {
-            R.EnregistrerEquipe(jour, retirer);
-            if (jour == DateTime.Today.DayOfWeek) attenteEquipe = false;
-            Toast(NomsEquipes[(int)jour] + (retirer ? " · profil désactivé." : " · profil enregistré pour chaque semaine."));
+            R.EnregistrerEquipe(jourEquipe);
+            MarquerEquipeEnregistree();
+            Toast(NomEquipe + " · programme, Bible, chants, projection, son et caméras enregistrés.");
+            return true;
         }
-        catch (Exception e) { Journal.Erreur("profil d’équipe", e); Toast("Enregistrement impossible. " + e.Message); }
+        catch (Exception e) { Journal.Erreur("profil d’équipe", e); Toast("Enregistrement impossible. " + e.Message); return false; }
     }
 
-    void ChargerJour(DayOfWeek jour)
+    internal void ChargerJour(DayOfWeek jour)
     {
+        if (jour == jourEquipe) { attenteEquipe = false; return; }
         if (EquipeOccupee()) { Toast("Terminez le direct, l’enregistrement ou la projection avant de changer d’équipe."); return; }
+        if (EquipeModifiee && (!Dialogue.Confirmer(this, $"Enregistrer les modifications avant de quitter « {NomEquipe} » ?", "Enregistrer et changer", "Rester ici") || !SauverJour())) return;
         attenteEquipe = false;
         try
         {
-            if (!R.ChargerEquipe(jour)) { Toast("Le programme de cette équipe est introuvable."); return; }
+            if (!R.PreparerEquipe(jour)) { Toast("Le profil de cette équipe est illisible."); return; }
+            jourEquipe = jour;
+            elementChoisi = null;
+            MarquerEquipeEnregistree();
             App.Audio.Apply();
             PageSon.RechargerEquipe();
             bool avant = chargement;
@@ -105,6 +124,7 @@ public partial class MainWindow
                 MajOutils();
             }
             finally { chargement = avant; }
+            MarquerEquipeEnregistree();
             Toast($"Équipe du {NomsEquipes[(int)jour].ToLowerInvariant()} · {R.Agenda.Nom}");
         }
         catch (Exception e) { Journal.Erreur("chargement de l’équipe", e); Toast("Vérifiez le profil de cette équipe. " + e.Message); }

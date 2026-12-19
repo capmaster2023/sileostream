@@ -29,7 +29,7 @@ public partial class MainWindow
     }
 
     /// <summary>La page fait partie de celles du rôle (toutes tant que les comptes ne sont pas chargés).</summary>
-    bool PagePermise(string o) => !comptesPrets || Roles.Pages(ComptesPc.Role).Contains(o);
+    bool PagePermise(string o) => !comptesPrets || Roles.Pages(ComptesPc.Role).Contains(o == "powerpoint" ? "annonces" : o);
 
     /// <summary>Les pages, les boutons et l'écran de connexion selon le compte connecté (ou l'absence de compte).</summary>
     public void AppliquerRole()
@@ -38,7 +38,7 @@ public partial class MainWindow
         var pages = Roles.Pages(role);
         static Visibility V(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
         OngletAgenda.Visibility = V(pages.Contains("agenda"));
-        OngletAnnonces.Visibility = V(pages.Contains("annonces"));
+        OngletPowerPoint.Visibility = OngletAnnonces.Visibility = V(pages.Contains("annonces"));
         OngletSon.Visibility = V(pages.Contains("son"));
         OngletMontage.Visibility = V(pages.Contains("montage"));
         OngletMiniature.Visibility = V(pages.Contains("miniature"));
@@ -55,8 +55,10 @@ public partial class MainWindow
         MajBtn.Visibility = V(admin && maj is { Disponible: true });
         Placement();
 
+        if (!pages.Contains("annonces")) FinDiaporama();
+
         // la page ouverte n'est pas permise : la première qui l'est
-        if (pages.Count > 0 && !pages.Contains(onglet)) MontrerOnglet(pages[0]);
+        if (pages.Count > 0 && !PagePermise(onglet)) MontrerOnglet(pages[0]);
 
         // l'écran de connexion : par-dessus tout, tant qu'aucune page n'est permise
         if (pages.Count == 0)

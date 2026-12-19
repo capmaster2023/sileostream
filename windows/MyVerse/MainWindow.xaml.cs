@@ -10,7 +10,7 @@ using System.Windows.Threading;
 namespace MyVerse.Ui;
 
 /// <summary>
-/// Livre ouvert : navigation en haut, lecture au centre, contrôle de la salle à droite.
+/// Livre ouvert : navigation à gauche, lecture au centre, contrôle de la salle à droite.
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -54,6 +54,8 @@ public partial class MainWindow : Window
         OngletBible.Checked += (_, _) => MontrerOnglet("bible");
         OngletChants.Checked += (_, _) => MontrerOnglet("chants");
         OngletAnnonces.Checked += (_, _) => MontrerOnglet("annonces");
+        OngletPowerPoint.Checked += (_, _) => MontrerOnglet("powerpoint");
+        DirectDiapo.Click += (_, _) => MontrerOnglet("powerpoint");
         OngletSon.Checked += (_, _) => MontrerOnglet("son");
         OngletMontage.Checked += (_, _) => MontrerOnglet("montage");
         OngletMiniature.Checked += (_, _) => MontrerOnglet("miniature");
@@ -175,9 +177,9 @@ public partial class MainWindow : Window
 
         // ---------- à l'écran
         Afficher.Click += (_, _) => AfficherCourant();
-        Prec.Click += (_, _) => R.Bouger(-1);
-        Suiv.Click += (_, _) => R.Bouger(1);
-        Effacer.Click += (_, _) => R.Effacer();
+        Prec.Click += (_, _) => NaviguerDiapo(-1);
+        Suiv.Click += (_, _) => NaviguerDiapo(1);
+        Effacer.Click += (_, _) => RetirerDirect();
         NoirBtn.Click += (_, _) => BasculerNoir();
         Decouper.Click += (_, _) => { if (R.Prochaine() is { } s) OuvrirDecoupe(s.Cible); };
         Apercu.MouseLeftButtonDown += (_, e) =>
@@ -244,6 +246,7 @@ public partial class MainWindow : Window
                 await App.Audio.Recorder.StopAllAsync();
                 closingAfterRecording = true; Close(); return;
             }
+            if (PanneauPowerPoint.Child is Creation.PagePowerPoint ppt && !ppt.Quitter()) { e.Cancel = true; IsEnabled = true; return; }
             Fermeture();
         };
         SourceInitialized += (_, _) => Natif.TitreSombre(this, Palette.Actuelle.Sombre);
@@ -299,6 +302,7 @@ public partial class MainWindow : Window
     {
         // 1.9.3 : le compte Google du PC (et l'écran de connexion si l'admin l'a rendue obligatoire)
         BrancherComptes();
+        MarquerEquipeEnregistree();
         (onglet is "agenda" or "annonces" ? Cmd : Q).Focus();
         // l'index de recherche se prépare en arrière-plan : la première recherche est instantanée
         _ = Task.Run(async () =>
@@ -352,11 +356,22 @@ public partial class MainWindow : Window
     void Placement()
     {
         double w = ActualWidth > 0 ? ActualWidth : Width;
+        bool large = w >= 1420;
+        double rail = large ? 186 : 96;
+        if (ColonneRail.Width.Value != rail)
+        {
+            ColonneRail.Width = new GridLength(rail);
+            foreach (var bouton in Navigation.Children.OfType<RadioButton>())
+                bouton.Style = Style_(large ? "OngletBarre" : "OngletRail");
+            EquipesBtn.Style = Style_(large ? "BtnBarre" : "BtnRail");
+        }
+        w -= rail;
         ColonneGauche.Width = new GridLength(Math.Clamp(w * 0.215, 270, 340));
         ColonneDroite.Width = new GridLength(Math.Clamp(w * 0.25, 300, 420));
         Recherches.Width = Math.Clamp(w * 0.2, 220, 360);
         // petit écran : en-tête et barre du bas plus courts
         bool compact = w < 1360;
+        AgendaTitre.FontSize = compact ? 14 : 17;
         VersionsLab.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         SceneBtn.Visibility = SceneSep.Visibility = w < 1200 || !sceneRole ? Visibility.Collapsed : Visibility.Visible;
         // 1.5.0 : l'état est en haut, à côté de la recherche : le nom court du projecteur sous 1500 px
@@ -410,16 +425,19 @@ public partial class MainWindow : Window
         // 2.3.0 : les miniatures YouTube, sur toute la largeur aussi
         if (o == "miniature" && PanneauMiniature.Child == null) PanneauMiniature.Child = new Creation.PageMiniature();
         PanneauMiniature.Visibility = V(o == "miniature");
-        ColonneControle.Visibility = V(o is not ("reglages" or "montage" or "miniature"));
+        if (o == "powerpoint" && PanneauPowerPoint.Child == null)
+            PanneauPowerPoint.Child = new Creation.PagePowerPoint(this);
+        PanneauPowerPoint.Visibility = V(o == "powerpoint");
+        ColonneControle.Visibility = V(o is not ("reglages" or "montage" or "miniature" or "powerpoint"));
         // 1.5.0 : sur Culte, l'écran en direct est en grand, sans en-tête ; la recherche Ctrl K est en haut, sur toutes les pages
-        EnTete.Visibility = V(o is not ("reglages" or "son" or "agenda" or "montage" or "miniature"));
+        EnTete.Visibility = V(o is not ("reglages" or "son" or "agenda" or "montage" or "miniature" or "powerpoint"));
         RechercheBible.Visibility = V(o == "bible");
         RechercheChants.Visibility = V(o == "chants");
         Recherches.Visibility = V(o is "bible" or "chants");
-        (o switch { "agenda" => OngletAgenda, "bible" => OngletBible, "annonces" => OngletAnnonces, "son" => OngletSon, "montage" => OngletMontage, "miniature" => OngletMiniature, "reglages" => OngletReglages, _ => OngletChants }).IsChecked = true;
+        (o switch { "agenda" => OngletAgenda, "bible" => OngletBible, "annonces" => OngletAnnonces, "son" => OngletSon, "montage" => OngletMontage, "miniature" => OngletMiniature, "powerpoint" => OngletPowerPoint, "reglages" => OngletReglages, _ => OngletChants }).IsChecked = true;
         HistoriqueVoix.Visibility = V(o == "bible" && Citations.Children.Count > 0);
         // sur Culte, un clic sur une image la montre : pas de bouton « Montrer la sélection »
-        Afficher.Visibility = V(o is not ("bible" or "agenda" or "reglages" or "son" or "montage" or "miniature"));
+        Afficher.Visibility = V(o is not ("bible" or "agenda" or "reglages" or "son" or "montage" or "miniature" or "powerpoint"));
         MajEntete();
         if (o == "agenda") Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { LargeurVignettes(); DefilerVers(elementChoisi ?? R.ElementCourant); }));
     }
@@ -437,8 +455,7 @@ public partial class MainWindow : Window
         };
         var (sur, _) = DecouperNomCulte(R.Agenda.Nom);
         AgendaSurtitre.Libelle = sur;
-        // 1.5.0 : en haut, le nom du culte en entier (« Culte du dimanche 15 novembre »)
-        AgendaTitre.Text = R.Agenda.Nom is { Length: > 0 } nom ? nom : "Culte";
+        AgendaTitre.Text = NomEquipe;
         AgendaTitre.ToolTip = R.Agenda.Nom;
         AgendaInfo.Text = InfoDeroule();
     }
@@ -470,8 +487,20 @@ public partial class MainWindow : Window
         }
         var f = Keyboard.FocusedElement;
         bool champ = f is TextBox or PasswordBox or ComboBox or ComboBoxItem;
+        if (onglet == "powerpoint" && e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control &&
+            PanneauPowerPoint.Child is Creation.PagePowerPoint editeur)
+        {
+            e.Handled = editeur.Touche(e);
+            return;
+        }
         if (champ) return;
         // 2.2.0 : sur la page Montage, Espace, S, flèches… pilotent le montage, pas l'écran de l'église
+        if (onglet == "powerpoint" && PanneauPowerPoint.Child is Creation.PagePowerPoint ppt)
+        {
+            if (e.Key == Key.B && DiapoActive != null) { BasculerNoir(); e.Handled = true; }
+            else e.Handled = ppt.Touche(e);
+            return;
+        }
         if (onglet == "montage")
         {
             if (PanneauMontage.Child is Edition.PageMontage pm && pm.Touche(e)) e.Handled = true;
@@ -508,11 +537,11 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 break;
             case Key.Right or Key.Space or Key.PageDown:
-                R.Bouger(1);
+                NaviguerDiapo(1);
                 e.Handled = true;
                 break;
             case Key.Left or Key.PageUp:
-                R.Bouger(-1);
+                NaviguerDiapo(-1);
                 e.Handled = true;
                 break;
             case Key.Enter:
@@ -551,7 +580,7 @@ public partial class MainWindow : Window
             else QuitterChamp();
             return true;
         }
-        R.Effacer();
+        RetirerDirect();
         QuitterChamp();
         return true;
     }
@@ -1041,7 +1070,9 @@ public partial class MainWindow : Window
     {
         // écran noir : le texte est caché sans être perdu ; une nouvelle diapositive le rallume
         if (noir && !ReferenceEquals(R.Etat, etatNoir)) noir = false;
-        var e = EtatProjete();
+        if (DiapoActive != null && R.Cible != cibleAvantDiapo) FinDiaporama(false);
+        // Le noir du diaporama concerne uniquement ses destinations.
+        var e = DiapoActive == null ? EtatProjete() : R.Etat;
         // OBS et la page publique : l'écran par défaut (3.3) et une source « Dans l'église » (1.3.1) n'y vont pas ;
         // MyVirtualCam (Zoom, 1.3.2) : tout ce que voit l'église, écran par défaut compris, sauf une source « Dans l'église »,
         // remplacée par l'écran par défaut (Zoom projeté ne revient pas dans Zoom) ;
@@ -1060,11 +1091,13 @@ public partial class MainWindow : Window
         ChoisirLecteurStream(stream);
         // 2.5.0 : les captures des calques (gardées pendant l'écran noir : rien à rouvrir quand il se rallume)
         App.Calques.Choisir(R.Etat.Calques ?? (IReadOnlyList<CalqueEcran>)Array.Empty<CalqueEcran>());
-        ApercuRendu.Afficher(e);
+        if (DiapoSalle) salle = EtatDiapo;
+        if (DiapoStream) { stream = EtatDiapo; lecteurStream = null; }
+        ApercuRendu.Afficher(DiapoActive != null ? EtatDiapo : e);
         ecran?.Rendu.Afficher(salle);
         EgliseRendu.Afficher(salle);
-        ApercuRendu.ImageDisplay(App.Sources.Image);
-        var imageSalle = mediaSalle != null ? App.SourcesDefaut.Image : App.Sources.Image;
+        ApercuRendu.ImageDisplay(DiapoActive?.Image ?? App.Sources.Image);
+        var imageSalle = DiapoSalle ? DiapoActive!.Image : mediaSalle != null ? App.SourcesDefaut.Image : App.Sources.Image;
         ecran?.Rendu.ImageDisplay(imageSalle);
         EgliseRendu.ImageDisplay(imageSalle);
         CulteRendu.ImageDisplay(App.Sources.Image);
@@ -1094,6 +1127,7 @@ public partial class MainWindow : Window
         MajAgendaEcran();
         MajFonds();
         MajTelecommande(e);
+        MajDiaporama();
         MajOutils();
     }
 
@@ -1134,9 +1168,9 @@ public partial class MainWindow : Window
         var w = new EcranWindow(m, plein);
         w.Commande += k =>
         {
-            if (k == "suiv") R.Bouger(1);
-            else if (k == "prec") R.Bouger(-1);
-            else if (k == "retirer") R.Effacer();
+            if (k == "suiv") NaviguerDiapo(1);
+            else if (k == "prec") NaviguerDiapo(-1);
+            else if (k == "retirer") RetirerDirect();
         };
         w.PleinChange += p =>
         {
@@ -1164,7 +1198,7 @@ public partial class MainWindow : Window
         App.Donnees.Reglages.Ecran = Projecteur.Choix(m, plein, App.Donnees.Reglages.Ecran);
         App.Donnees.SauverReglages();
         w.Show();
-        w.Rendu.Afficher(R.EtatSalle(EtatProjete()));
+        w.Rendu.Afficher(DiapoSalle ? EtatDiapo : R.EtatSalle(EtatProjete()));
         Toast(message ?? (plein ? $"Projection plein écran sur {m.Nom}." : "Projection en fenêtre."));
         MajEcran();
         MajVeille();

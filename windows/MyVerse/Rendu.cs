@@ -395,6 +395,9 @@ public sealed class Rendu : Grid
     /// <summary>Pour le test automatique (1.6.8) : aucun mot ne dépasse de son bloc (le plus long tient dans la largeur du texte).</summary>
     public bool TestTexteEntier => texte.IsVisible && PlusLongMot(texte) <= texte.ActualWidth + 2 && texte.ActualWidth <= ActualWidth;
 
+    internal double TestPoliceReference => refT.FontSize;
+    internal Rect TestZoneReference => refT.TransformToAncestor(this).TransformBounds(new Rect(refT.RenderSize));
+
     /// <summary>Plein écran (1.6.6 : marges 4 % / 3,5 %, tout l'écran pour le texte) ou bandeau en bas (30 % de la hauteur).</summary>
     void Placer()
     {
@@ -409,7 +412,7 @@ public sealed class Rendu : Grid
             scene.CornerRadius = new CornerRadius(2 * Rem);
             scene.Padding = new Thickness(0.04 * W, 0.03 * H, 0.04 * W, 0.03 * H);
             refT.Margin = new Thickness(0, 1.4 * Rem, 0, 0);
-            refT.FontSize = 2.6 * Rem;
+            refT.FontSize = (etat.Mode == "verset" ? 4.2 : 2.6) * Rem;
         }
         else
         {
@@ -419,8 +422,16 @@ public sealed class Rendu : Grid
             scene.Background = null;
             scene.CornerRadius = new CornerRadius(0);
             scene.Padding = new Thickness(0);
-            refT.Margin = new Thickness(0, 3.2 * Rem, 0, 0);
-            refT.FontSize = 3.2 * Rem;
+            refT.Margin = new Thickness(0, (etat.Mode == "verset" ? 1.8 : 3.2) * Rem, 0, 0);
+            refT.FontSize = (etat.Mode == "verset" ? 6.4 : 3.2) * Rem;
+        }
+        if (etat.Mode == "verset" && refT.Visibility == Visibility.Visible)
+        {
+            refT.FontSize *= Math.Clamp(etat.Taille, 0.75, 1.25);
+            // Une référence longue reste sur une seule ligne, y compris en bandeau.
+            double disponible = (W - scene.Margin.Left - scene.Margin.Right - scene.Padding.Left - scene.Padding.Right) * 0.97;
+            double mesure = Mesure(refT, double.PositiveInfinity).Width;
+            if (mesure > disponible) refT.FontSize *= disponible / mesure;
         }
         texte2.Margin = new Thickness(0, 2.2 * Rem, 0, 0);
     }
@@ -429,7 +440,7 @@ public sealed class Rendu : Grid
     {
         bool chant = etat.Mode == "chant";
         texte.FontSize = r * Rem;
-        texte.LineHeight = r * Rem * (chant ? 1.25 : 1.32);
+        texte.LineHeight = r * Rem * (chant ? 1.25 : etat.Mode == "verset" ? 1.20 : 1.32);
         if (avec2)
         {
             texte2.FontSize = r * 0.68 * Rem;
@@ -459,8 +470,10 @@ public sealed class Rendu : Grid
         if (largeur <= 10 || hauteur <= 10) return;
         bool avec2 = texte2.Visibility == Visibility.Visible;
         double maxH = hauteur;
-        if (refT.Visibility == Visibility.Visible) maxH -= Mesure(refT, largeur).Height + refT.Margin.Top + 40 * H / 1080;
-        double plafond = 20 * (etat.Taille > 0 ? etat.Taille : 1);
+        // DesiredSize inclut déjà la marge. Ne pas la soustraire deux fois.
+        if (refT.Visibility == Visibility.Visible)
+            maxH -= Mesure(refT, largeur).Height + (etat.Mode == "verset" ? 0.8 * Rem : refT.Margin.Top + 4 * Rem);
+        double plafond = (etat.Mode == "verset" ? 24 : 20) * (etat.Taille > 0 ? etat.Taille : 1);
         // 1.6.8 : un mot ne se coupe pas (une adresse courriel, un long mot en gras) : le plus long doit tenir sur une ligne.
         // Le TextBlock mesuré dans une largeur ne le dit pas (sa taille est rognée à cette largeur) : le mot est mesuré à part,
         // une fois, et sa largeur suit la taille du texte.

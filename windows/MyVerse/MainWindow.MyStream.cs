@@ -22,11 +22,11 @@ public partial class MainWindow
     {
         StreamRetour.Click += (_, _) => RetourStream();
         // 1.6.8 : allumé (« MyStream suit l'église »), un clic l'arrête, comme « Source principale » (M)
-        EnvoyerStream.Click += (_, _) => { if (R.StreamSuitEglise) RetourStream(); else EnvoyerDansStream(); };
+        EnvoyerStream.Click += (_, _) => { if (DiapoActive != null ? DiapoStream : R.StreamSuitEglise) RetourStream(); else EnvoyerDansStream(); };
         ToolTipService.SetShowOnDisabled(EnvoyerStream, true);
         StreamChoisir.Click += (_, _) => Ouvrir(MenuStream(), StreamChoisir, PlacementMode.Bottom);
         // 1.8.0 : l'église a sa source principale (son écran par défaut) et son bouton pour y revenir (Échap)
-        EgliseRetour.Click += (_, _) => R.Effacer();
+        EgliseRetour.Click += (_, _) => RetirerDirect();
         EgliseChoisir.Click += (_, _) => Ouvrir(MenuEglise(), EgliseChoisir, PlacementMode.Bottom);
         DirectBtn.Click += (_, _) => OuvrirDirect();
         App.SourcesStream.Change += () =>
@@ -62,7 +62,7 @@ public partial class MainWindow
     /// <summary>L'image vivante de MyStream, vers son aperçu et vers Zoom et YouTube.</summary>
     void ImageStream()
     {
-        var b = lecteurStream?.Image;
+        var b = DiapoStream ? DiapoActive!.Image : lecteurStream?.Image;
         StreamRendu.ImageDisplay(b);
         App.MyStream?.Media(b);
     }
@@ -152,7 +152,7 @@ public partial class MainWindow
     void MajInfoStream()
     {
         var p = R.SourcePrincipaleStream;
-        bool suit = R.StreamSuitEglise;
+        bool suit = DiapoActive != null ? DiapoStream : R.StreamSuitEglise;
         StreamRetour.IsEnabled = p != null || suit;
         EnvoyerStream.IsEnabled = true;
         string retour = p != null ? "revenir sur " + p.Titre : "arrêter (antenne noire)";
@@ -180,6 +180,17 @@ public partial class MainWindow
         }
         EnvoyerStreamTexte.Foreground = EnvoyerStreamSous.Foreground = EnvoyerStreamToucheTexte.Foreground = texte;
         EnvoyerStreamIcone.Stroke = EnvoyerStreamTouche.BorderBrush = texte;
+        if (DiapoActive is { } diapo)
+        {
+            if (DiapoStream)
+            {
+                EnvoyerStreamTexte.Text = "POWERPOINT À L’ANTENNE";
+                EnvoyerStreamSous.Text = "Retirer de l’antenne (M)";
+                EnvoyerStream.ToolTip = "Retirer le diaporama de Zoom et du direct YouTube";
+            }
+            StreamInfo.Text = "PowerPoint · " + diapo.Libelle;
+            return;
+        }
         if (suit)
         {
             StreamInfo.Text = $"L'antenne suit l'écran : ce qu'il montre part sur YouTube, Zoom et MyStream. Un clic sur le bouton (ou M) : {retour}.";
@@ -209,6 +220,12 @@ public partial class MainWindow
     /// </summary>
     void RetourStream()
     {
+        if (DiapoStream && DiapoActive is { } diapo)
+        {
+            if (DiapoSalle) ProjeterDiapo(diapo with { Sortie = SortieDiapo.Eglise });
+            else FinDiaporama();
+            return;
+        }
         bool suivait = R.StreamSuitEglise;
         if (!suivait && R.SourcePrincipaleStream == null)
         {
@@ -227,6 +244,11 @@ public partial class MainWindow
     /// </summary>
     void EnvoyerDansStream()
     {
+        if (DiapoActive is { } diapo)
+        {
+            if (!DiapoStream) ProjeterDiapo(diapo with { Sortie = SortieDiapo.LesDeux });
+            return;
+        }
         string retour = R.SourcePrincipaleStream is { } p ? "revenir sur " + p.Titre : "arrêter";
         if (R.StreamSuitEglise) { Toast($"MyStream suit déjà l'église. Re-cliquez le bouton (ou M) pour {retour}."); return; }
         if (R.EnvoyerDansStream())
