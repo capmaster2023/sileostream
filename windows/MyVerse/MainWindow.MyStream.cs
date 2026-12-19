@@ -26,7 +26,7 @@ public partial class MainWindow
         ToolTipService.SetShowOnDisabled(EnvoyerStream, true);
         StreamChoisir.Click += (_, _) => Ouvrir(MenuStream(), StreamChoisir, PlacementMode.Bottom);
         // 1.8.0 : l'église a sa source principale (son écran par défaut) et son bouton pour y revenir (Échap)
-        EgliseRetour.Click += (_, _) => R.Effacer();
+        EgliseRetour.Click += (_, _) => RetirerDirect();
         EgliseChoisir.Click += (_, _) => Ouvrir(MenuEglise(), EgliseChoisir, PlacementMode.Bottom);
         DirectBtn.Click += (_, _) => OuvrirDirect();
         App.SourcesStream.Change += () =>
@@ -62,7 +62,7 @@ public partial class MainWindow
     /// <summary>L'image vivante de MyStream, vers son aperçu et vers Zoom et YouTube.</summary>
     void ImageStream()
     {
-        var b = lecteurStream?.Image;
+        var b = DiapoStream ? DiapoActive!.Image : lecteurStream?.Image;
         StreamRendu.ImageDisplay(b);
         App.MyStream?.Media(b);
     }

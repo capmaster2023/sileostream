@@ -65,7 +65,7 @@ public partial class MainWindow
     void InitAgenda()
     {
         // ---------- déroulé du culte
-        AgendaMenu.Click += (_, _) => MenuAgendas();
+        AgendaMenu.Click += (_, _) => MenuEquipes(AgendaMenu);
         AgendaAjouter.Click += (_, _) => MenuAjouter();
         ListeAgenda.SelectionChanged += (_, _) =>
         {
@@ -301,6 +301,7 @@ public partial class MainWindow
         var actuel = R.Agenda;
         foreach (var a in R.Agendas)
         {
+            if (R.UtiliseAilleurs(a.Id, jourEquipe)) continue;
             var id = a.Id;
             m.Items.Add(Article($"{a.Nom}  ({a.Elements.Count})", () => { elementChoisi = null; R.ChoisirAgenda(id); }, a.Id == actuel.Id));
         }
@@ -488,7 +489,7 @@ public partial class MainWindow
     void OuvrirCommande()
     {
         // 1.5.0 : la recherche est en haut de toutes les pages ; seuls Son et Réglages ramènent au culte
-        if (onglet is "son" or "reglages" or "montage" or "miniature") MontrerOnglet("agenda");
+        if (onglet is "son" or "reglages" or "montage" or "miniature" or "powerpoint") MontrerOnglet("agenda");
         Cmd.Focus();
         Cmd.SelectAll();
     }
@@ -610,7 +611,7 @@ public partial class MainWindow
                 FinCommande();
                 return;
             case "retirer":
-                R.Effacer();
+                RetirerDirect();
                 FinCommande();
                 return;
         }

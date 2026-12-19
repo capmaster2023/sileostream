@@ -143,7 +143,7 @@ public partial class App : Application
             Bibles = new Bibles(Donnees);
             Regie = new Regie(Donnees, Bibles);
             // Avant la création du moteur audio, y compris si le PC a redémarré pendant la nuit.
-            try { Regie.ChargerEquipe(DateTime.Today.DayOfWeek); }
+            try { Regie.PreparerEquipe(DateTime.Today.DayOfWeek, demarrage: true); }
             catch (Exception erreurEquipe) { Journal.Erreur("profil d’équipe au démarrage", erreurEquipe); }
             // 2.2.0 : les publications et exports du montage (celles qui tournaient à la fermeture : « interrompues »)
             MyVerse.Montages.Publications.Charger(Donnees.Dossier);

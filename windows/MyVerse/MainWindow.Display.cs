@@ -30,9 +30,10 @@ public partial class MainWindow
         App.Sources.Change += () =>
         {
             var b = App.Sources.Image;
-            ApercuRendu.ImageDisplay(b); CulteRendu.ImageDisplay(b);
+            if (DiapoActive == null) ApercuRendu.ImageDisplay(b);
+            CulteRendu.ImageDisplay(b);
             // la salle (1.3.1) montre peut-être l'écran par défaut à la place du direct : il a sa capture
-            if (mediaSalle == null) { ecran?.Rendu.ImageDisplay(b); EgliseRendu.ImageDisplay(b); }
+            if (!DiapoSalle && mediaSalle == null) { ecran?.Rendu.ImageDisplay(b); EgliseRendu.ImageDisplay(b); }
             // 1.6.0 : MyStream (Zoom, YouTube) suit le lecteur de son image : celui-ci, l'écran de repos ou sa source principale
             if (lecteurStream == App.Sources) ImageStream();
             calquesRendu.ImageDisplay(b);
@@ -40,7 +41,7 @@ public partial class MainWindow
         };
         App.SourcesDefaut.Change += () =>
         {
-            if (mediaSalle != null) { ecran?.Rendu.ImageDisplay(App.SourcesDefaut.Image); EgliseRendu.ImageDisplay(App.SourcesDefaut.Image); }
+            if (!DiapoSalle && mediaSalle != null) { ecran?.Rendu.ImageDisplay(App.SourcesDefaut.Image); EgliseRendu.ImageDisplay(App.SourcesDefaut.Image); }
             if (lecteurStream == App.SourcesDefaut) ImageStream();
         };
     }

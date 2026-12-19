@@ -33,23 +33,57 @@ public sealed partial class Regie
     public Agenda? ProgrammeEquipe(DayOfWeek jour) =>
         Equipes.TryGetValue(jour, out var p) && p != null ? Agendas.FirstOrDefault(a => a.Id == p.AgendaId) : null;
 
+    // Un jour encore vierge ne reprend jamais le programme d’une autre équipe.
+    // À la migration, conserver le programme courant s’il n’est lié à aucun jour.
+    public bool PreparerEquipe(DayOfWeek jour, bool demarrage = false)
+    {
+        if (ProgrammeEquipe(jour) != null) return ChargerEquipe(jour);
+        var programme = Agendas.FirstOrDefault(a => a.JourPreparation == jour && !UtiliseAilleurs(a.Id, jour));
+        if (programme == null && demarrage && Agenda.JourPreparation == null && !UtiliseAilleurs(Agenda.Id, jour))
+            programme = Agenda;
+        if (programme == null)
+        {
+            var nom = new System.Globalization.CultureInfo("fr-FR").DateTimeFormat.GetDayName(jour);
+            programme = NouvelAgenda("Équipe du " + nom);
+        }
+        if (programme.JourPreparation != jour)
+        {
+            programme.JourPreparation = jour;
+            donnees.SauverAgendas();
+        }
+        if (Agenda.Id != programme.Id) ChoisirAgenda(programme.Id);
+        return true;
+    }
+
+    public bool UtiliseAilleurs(string id, DayOfWeek jour) =>
+        Equipes.Any(kv => kv.Key != jour && kv.Value?.AgendaId == id);
+
+    ProfilEquipe ProfilActuel()
+    {
+        var r = donnees.Reglages;
+        var cameras = Annonces.Where(a => a.Source?.Type is "camera" or "mycam").ToArray();
+        return new ProfilEquipe
+        {
+            AgendaId = Agenda.Id, Recueil = r.Recueil, Bible = Bibles.IdPrincipale, Seconde = Bibles.IdSeconde,
+            Theme = r.Theme, Taille = r.Taille, Presentation = r.Presentation, EcranDefaut = EcranDefaut,
+            Traduction = r.Traduction.Afficher, LignesDiapo = r.LignesDiapo,
+            Audio = r.Audio, SourceStream = r.MyStreamSource, Aucune = r.MyStreamAucune,
+            Cameras = cameras.ToDictionary(a => a.Id, a => a.Source!),
+            Grille = cameras.Where(a => a.Grille).Select(a => a.Id).ToList()
+        };
+    }
+
+    public string EtatEquipe() => JsonSerializer.Serialize(new { Profil = ProfilActuel(), Programme = Agenda });
+
     public void EnregistrerEquipe(DayOfWeek jour, bool retirer = false)
     {
         var calendrier = new Dictionary<DayOfWeek, ProfilEquipe>(Equipes);
         if (retirer) calendrier.Remove(jour);
         else
         {
-            var r = donnees.Reglages;
-            var cameras = Annonces.Where(a => a.Source?.Type is "camera" or "mycam").ToArray();
-            calendrier[jour] = new ProfilEquipe
-            {
-                AgendaId = Agenda.Id, Recueil = r.Recueil, Bible = Bibles.IdPrincipale, Seconde = Bibles.IdSeconde,
-                Theme = r.Theme, Taille = r.Taille, Presentation = r.Presentation, EcranDefaut = EcranDefaut,
-                Traduction = r.Traduction.Afficher, LignesDiapo = r.LignesDiapo,
-                Audio = AudioConfiguration.Copy(r.Audio), SourceStream = r.MyStreamSource, Aucune = r.MyStreamAucune,
-                Cameras = cameras.ToDictionary(a => a.Id, a => a.Source!),
-                Grille = cameras.Where(a => a.Grille).Select(a => a.Id).ToList()
-            };
+            var profil = ProfilActuel();
+            profil.Audio = AudioConfiguration.Copy(profil.Audio);
+            calendrier[jour] = profil;
         }
         MyVerse.Donnees.Ecrire(FichierEquipes, JsonSerializer.Serialize(calendrier, MyVerse.Donnees.Json));
         equipes = calendrier;

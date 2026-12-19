@@ -88,6 +88,8 @@ public sealed class Annonce
 /// <summary>Un agenda (comme dans VideoPsalm) : la liste préparée d'un culte.</summary>
 public sealed class Agenda
 {
+    [JsonPropertyName("jourPreparation"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DayOfWeek? JourPreparation { get; set; }
     [JsonPropertyName("id")] public string Id { get; set; } = Chant.NouvelId();
     [JsonPropertyName("nom")] public string Nom { get; set; } = "";
     [JsonPropertyName("elements")] public List<ElementAgenda> Elements { get; set; } = new();

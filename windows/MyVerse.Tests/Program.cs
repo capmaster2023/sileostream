@@ -2087,6 +2087,17 @@ if (Actif())
         && r.Bibles.IdPrincipale == "lsg" && r.Etat.Theme == "ciel", "dimanche : autre programme et autre fond");
     Ok(moteur.Sons.Any(x => x.Id == microEquipe.Id && x.VolumeDb == -16) && r.SourcePrincipaleStream == null &&
         r.Annonces.Any(a => a.Id == cam.Id && a.Source!.Ips == 60 && !a.Grille), "dimanche : autre volume, caméra à 60 images par seconde");
+    var avantEquipe = r.EtatEquipe();
+    Ok(r.PreparerEquipe(DayOfWeek.Tuesday) && r.Agenda.Id != dimanche.Id && r.Agenda.Elements.Count == 0,
+        "mardi vierge indépendant du dimanche");
+    var mardi = r.Agenda.Id;
+    var vierge = r.EtatEquipe();
+    r.AjouterTexteAgenda("Prière", "Bienvenue");
+    Ok(vierge != r.EtatEquipe() && avantEquipe != r.EtatEquipe(), "les changements de programme sont détectés");
+    r.EnregistrerEquipe(DayOfWeek.Tuesday);
+    Ok(r.PreparerEquipe(DayOfWeek.Sunday) && r.Agenda.Elements.Single().Type == "bible" &&
+        r.PreparerEquipe(DayOfWeek.Tuesday) && r.Agenda.Id == mardi && r.Agenda.Elements.Single().Titre == "Prière",
+        "sélection et sauvegarde de deux jours distincts");
     r.EnregistrerEquipe(DayOfWeek.Friday, true);
     r.SupprimerAgenda(dimanche.Id);
     Ok(!r.JourConfigure(DayOfWeek.Friday) && !r.ChargerEquipe(DayOfWeek.Sunday), "désactivation et programme supprimé");

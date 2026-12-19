@@ -573,6 +573,39 @@ public static class AutoTest
     /// Le direct part vraiment (vers un serveur RTMP local : ffmpeg en écoute, comme YouTube), à la main, puis tout seul
     /// (direct automatique, à l'heure dite, arrêté après sa durée).
     /// </summary>
+    static async Task TestPresentation(MainWindow w)
+    {
+        var fichier = Path.Combine(dossier, "Presentation.pptx");
+        var original = new Creation.Diapositive("Grâce & paix", "Jean 3:13 <LSG>" + Environment.NewLine + "Bienvenue", 2);
+        var photo = Creation.Diapositive.PhotoDepuis(Png("fond-diapo.png", 20, 150, 70));
+        Creation.Pptx.Ecrire(fichier, new[] { original, new Creation.Diapositive("Louange", Photo: photo) });
+        var pages = Creation.Pptx.Lire(fichier);
+        Ok(pages.Count == 2 && pages[0] == original && pages[1].Photo!.SequenceEqual(photo),
+            "PowerPoint : sauvegarde et réouverture des accents, lignes, thème et image");
+        w.TestPage("powerpoint");
+        await Attendre(200);
+        Ok(w.PanneauPowerPoint.IsVisible && w.OngletPowerPoint.IsChecked == true && w.ColonneRail.Width.Value > 0,
+           "PowerPoint et barre latérale visibles");
+        var page = (Creation.PagePowerPoint)w.PanneauPowerPoint.Child;
+        page.Remplacer(pages, fichier);
+        var avant = w.TestEtatStream;
+        page.Montrer(SortieDiapo.Eglise);
+        Ok(w.DiapoActive?.Index == 0 && w.TestEtatStream == avant, "PowerPoint en salle, antenne inchangée");
+        page.Montrer(SortieDiapo.MyStream);
+        Ok(w.TestEtatStream.Media?.Titre == "PowerPoint" && w.DiapoActive?.Sortie == SortieDiapo.MyStream,
+            "PowerPoint sur MyStream");
+        page.Avancer(1);
+        Ok(w.DiapoActive is { Index: 1, Sortie: SortieDiapo.MyStream }, "PowerPoint : suivant garde la destination");
+        page.Montrer(SortieDiapo.LesDeux);
+        await Attendre(300);
+        Capture(w, "41-powerpoint.png");
+        w.TestNoir();
+        Ok(w.TestEtatStream.Vide, "PowerPoint : noir");
+        w.FinDiaporama();
+        Ok(w.TestEtatStream == avant && w.DiapoActive == null, "PowerPoint : retour aux sources précédentes");
+        w.TestPage("bible");
+    }
+
     static async Task TestMyStream(MainWindow w)
     {
         var R = App.Regie;
@@ -603,6 +636,9 @@ public static class AutoTest
         Capture(w, "64-v164-mystream-camera.png");
         // 1.6.6 : le texte prend tout l'écran, sans jamais être coupé (même avec « Taille du texte » au plus grand)
         var zone = w.TestZoneTexteEglise;
+        var reference = w.EgliseRendu.TestZoneReference;
+        Ok(w.EgliseRendu.TestPoliceReference >= 48 && reference.Top >= zone.Bottom - 1 && reference.Bottom <= 1081,
+            "Référence biblique agrandie et séparée du verset");
         Ok(!zone.IsEmpty && zone.Left >= 0 && zone.Top >= 0 && zone.Right <= 1920.5 && zone.Bottom <= 1080.5 && zone.Width >= 0.6 * 1920,
             $"1.6.6 : le verset prend tout l'écran sans être coupé ({zone.Left:0},{zone.Top:0} — {zone.Width:0} × {zone.Height:0})");
         double tailleAvant = App.Donnees.Reglages.Taille;
@@ -1057,6 +1093,14 @@ public static class AutoTest
                 "Livre ouvert : Jean 3, 21 chapitres et sélection prête à projeter");
             Ok(w.EquipesBtn.IsVisible && w.OngletBible.IsVisible && w.OngletChants.IsVisible, "Livre ouvert : navigation et équipes accessibles");
             Capture(w, "00-livre-ouvert.png");
+            w.MarquerEquipeEnregistree();
+            Ok(w.AgendaTitre.Text.StartsWith("Équipe du ") && !w.EnregistrerEquipeBtn.IsVisible, "Équipe du jour, aucune modification");
+            var themeInitial = R.Etat.Theme;
+            R.Theme(themeInitial == "lin" ? "noir" : "lin");
+            Ok(w.EnregistrerEquipeBtn.Visibility == Visibility.Visible, "Une modification permet d’enregistrer");
+            R.Theme(themeInitial);
+            Ok(w.EnregistrerEquipeBtn.Visibility == Visibility.Collapsed, "Retour au réglage initial, bouton masqué");
+            await TestPresentation(w);
             // Les anciens réglages OBS ne doivent ni simuler un écran ouvert, ni polluer l'aperçu.
             App.Donnees.Reglages.Obs.Actif = true;
             App.Donnees.Reglages.Ecran = new EcranChoisi { Mode = "obs" };
@@ -1615,7 +1659,7 @@ public static class AutoTest
             Ok(w.TestCliquerVignette(k17) && R.Etat.Ref.StartsWith("Jean 3:17"), "clic sur une vignette : en direct (" + R.Etat.Ref + ")");
             await Attendre(300);
             Ok(w.TestVignetteDirecte.StartsWith("Jean 3:17"), "la vignette cliquée passe « À L'ÉCRAN »");
-            Ok(w.TestDeroule.StartsWith("Culte du dimanche 15 novembre / 4 moments") && w.TestDeroule.Contains("à 10:30") || c == null, "en-tête du programme : " + w.TestDeroule);
+            Ok(w.TestDeroule.StartsWith("Équipe du ") && w.TestDeroule.Contains(" / 4 moments") && w.TestDeroule.Contains("à 10:30") || c == null, "en-tête du programme : " + w.TestDeroule);
             R.AfficherElement(lect, 0);
             await Attendre(400);
             Capture(w, "39-pupitre-culte.png");

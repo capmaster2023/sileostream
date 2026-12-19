@@ -34,7 +34,11 @@
   .mode-chant #texte2 { white-space: pre-line; }
   #ref { margin-top: 3.2rem; font-family: var(--sans); font-weight: 700; font-size: 3.2rem; letter-spacing: .04em; color: var(--or2); }
   #ref:empty { display: none; }
-  .mode-verset #texte { font-style: normal; }
+  .mode-verset #texte { font-style: normal; line-height: 1.20; }
+  .mode-verset.pres-plein #scene { inset: 4vh 3.5vw; }
+  .mode-verset #scene > div { flex: none; }
+  .mode-verset #ref { white-space: nowrap; line-height: 1.2; margin-top: 1.67vh; }
+  .mode-verset.pres-bandeau #ref { margin-top: 1.3vh; }
   .mode-chant #texte { font-family: var(--sans); font-weight: 700; line-height: 1.25; }
   /* bandeau : texte en bas de l'écran (pratique avec le fond vert) */
   .pres-bandeau #scene { inset: auto 5vw 5vh 5vw; height: 30vh; justify-content: center; background: rgba(10,16,40,.88); border-radius: 2rem; padding: 3vh 4vw; box-shadow: 0 1rem 4rem rgba(0,0,0,.5); }
@@ -65,7 +69,38 @@ html.enfant, html.enfant body {cursor:default}
 <script>
 const scene = document.getElementById('scene'), texte = document.getElementById('texte'), texte2 = document.getElementById('texte2'), refEl = document.getElementById('ref');
 let courant = null;
+let facteur = 1;
 function ajuster() {
+  if (document.body.classList.contains('mode-verset')) {
+    const css = getComputedStyle(scene);
+    const largeur = scene.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    let hauteur = scene.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+    const unite = innerHeight / 108;
+    if (refEl.textContent) {
+      const base = document.body.classList.contains('pres-bandeau') ? 4.2 : 6.4;
+      const px = base * unite * Math.min(1.25, Math.max(0.75, facteur));
+      refEl.style.fontSize = px + 'px';
+      if (refEl.scrollWidth > largeur * 0.97) refEl.style.fontSize = px * largeur * 0.97 / refEl.scrollWidth + 'px';
+      hauteur -= refEl.getBoundingClientRect().height + parseFloat(getComputedStyle(refEl).marginTop) + 0.8 * unite;
+    }
+    const deux = !!texte2.textContent;
+    if (deux) hauteur -= parseFloat(getComputedStyle(texte2).marginTop);
+    let bas = 0.5 * unite, haut = 24 * unite * facteur;
+    function appliquer(px) {
+      texte.style.fontSize = px + 'px';
+      if (deux) texte2.style.fontSize = (px * 0.68) + 'px';
+    }
+    for (let i = 0; i < 14; i++) {
+      const milieu = (bas + haut) / 2;
+      appliquer(milieu);
+      if (texte.getBoundingClientRect().height + texte2.getBoundingClientRect().height <= hauteur &&
+          texte.scrollWidth <= largeur + 1 && (!deux || texte2.scrollWidth <= largeur + 1)) bas = milieu;
+      else haut = milieu;
+    }
+    appliquer(bas);
+    return;
+  }
+  refEl.style.fontSize = '';
   // plus grande taille qui tient dans l'écran
   let lo = 2, hi = 11, best = 2;
   const maxH = scene.clientHeight - (refEl.textContent ? refEl.offsetHeight + 40 : 0);
@@ -156,8 +191,9 @@ function afficherSeul(e) {
     for (const l of e.lignes || []) { const s = document.createElement('span'); s.className = 'ligne'; s.textContent = l; texte.appendChild(s); }
     texte2.textContent = deux;
     refEl.textContent = e.ref || '';
+    facteur = e.taille > 0 ? e.taille : 1;
     ajuster();
-    if (e.taille) { texte.style.fontSize = (parseFloat(texte.style.fontSize) * e.taille) + 'rem'; if (deux) texte2.style.fontSize = (parseFloat(texte2.style.fontSize) * e.taille) + 'rem'; }
+    if (e.mode !== 'verset' && e.taille) { texte.style.fontSize = (parseFloat(texte.style.fontSize) * e.taille) + 'rem'; if (deux) texte2.style.fontSize = (parseFloat(texte2.style.fontSize) * e.taille) + 'rem'; }
     if (!vide && !displayActif) scene.classList.remove('cache');
   }, avant && !vide ? 380 : 0);
 }
@@ -190,6 +226,7 @@ if (!enfant) if (location.protocol !== 'http:' || location.hostname === 'absolut
 // la régie écrit aussi l'état dans le stockage local : l'écran suit même si la régie est rechargée
 if (!enfant) window.addEventListener('storage', (ev) => { if (ev.key === 'siloe-etat' && ev.newValue) try { afficher(JSON.parse(ev.newValue)); } catch (x) {} });
 if (!enfant) try { const s = localStorage.getItem('siloe-etat'); if (s) afficher(JSON.parse(s)); } catch (x) {}
+document.fonts.addEventListener('loadingdone', () => { if (document.body.classList.contains('mode-verset')) ajuster(); });
 window.addEventListener('resize', () => { if (courant) ajuster(); });
 document.addEventListener('dblclick', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); });
 document.addEventListener('mousemove', () => { document.body.style.cursor = 'default'; clearTimeout(window._c); window._c = setTimeout(() => (document.body.style.cursor = 'none'), 2000); });

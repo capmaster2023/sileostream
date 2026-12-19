@@ -8,8 +8,10 @@
         FontFamily="{StaticResource Ui}" FontSize="15"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal"
         WindowStartupLocation="CenterScreen">
-    <!-- Livre ouvert : navigation horizontale, chapitres, texte et aperçu en salle. -->
+    <!-- Livre ouvert : navigation latérale, chapitres, texte et aperçu en salle. -->
     <Window.Resources>
+        <Geometry x:Key="IconePowerPoint">M3,3 H21 V16 H3 Z M12,16 V21 M7,22 L12,18 L17,22 M7,8 H17 M7,12 H13</Geometry>
+        <Geometry x:Key="IconeEquipes">M4,8 A3.5,3.5 0 1 0 11,8 A3.5,3.5 0 1 0 4,8 M1,20 C1,12 14,12 14,20 M15,5 A3.5,3.5 0 0 1 15,12 M16,14 Q22,14 22,20</Geometry>
         <Style x:Key="LigneVerset" TargetType="Border">
             <Setter Property="Padding" Value="12,9" />
             <Setter Property="CornerRadius" Value="10" />
@@ -173,6 +175,25 @@
             <RowDefinition Height="96" />
         </Grid.RowDefinitions>
 
+        <Border Grid.Column="0" Grid.RowSpan="3" Background="{StaticResource Rail}" BorderBrush="{StaticResource Trait}" BorderThickness="0,0,1,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="Navigation" Margin="0,14,0,8" KeyboardNavigation.DirectionalNavigation="Cycle">
+                    <RadioButton x:Name="OngletBible" GroupName="Pages" Tag="{StaticResource IconeBible}" Content="Bible" ToolTip="Bible" />
+                    <RadioButton x:Name="OngletChants" GroupName="Pages" Tag="{StaticResource IconeChants}" Content="Chants" ToolTip="Chants" />
+                    <RadioButton x:Name="OngletAgenda" GroupName="Pages" Tag="{StaticResource IconeCulte}" Content="Programme" ToolTip="Programme" />
+                    <RadioButton x:Name="OngletAnnonces" GroupName="Pages" Tag="{StaticResource IconeDisplay}" Content="Médias" ToolTip="Médias" />
+                    <RadioButton x:Name="OngletPowerPoint" GroupName="Pages" Tag="{StaticResource IconePowerPoint}" Content="PowerPoint" ToolTip="PowerPoint" />
+                    <Border Height="1" Margin="15,5,15,11" Background="{StaticResource Trait}" />
+                    <RadioButton x:Name="OngletSon" GroupName="Pages" Tag="{StaticResource IconeSon}" Content="Son" ToolTip="Son" />
+                    <RadioButton x:Name="OngletMontage" GroupName="Pages" Tag="{StaticResource IconeMontage}" Content="Montage" ToolTip="Montage" />
+                    <RadioButton x:Name="OngletMiniature" GroupName="Pages" Tag="{StaticResource IconeMiniature}" Content="Miniature" ToolTip="Miniature" />
+                    <Border Height="1" Margin="15,5,15,11" Background="{StaticResource Trait}" />
+                    <RadioButton x:Name="OngletReglages" GroupName="Pages" Tag="{StaticResource IconeReglages}" Content="Réglages" ToolTip="Réglages" />
+                    <Button x:Name="EquipesBtn" Tag="{StaticResource IconeEquipes}" Content="Équipes" ToolTip="Enregistrer ou charger les réglages du jour" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
         <Border Grid.Column="1" Grid.ColumnSpan="3" VerticalAlignment="Top" Height="50" Background="{StaticResource Page}" BorderBrush="{StaticResource Trait}" BorderThickness="0,0,0,1">
             <DockPanel Margin="16,0" LastChildFill="True">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
@@ -184,19 +205,7 @@
                     <Button x:Name="ThemeBtn" Style="{StaticResource BtnPlat}" Padding="8,6" Content="Sombre" />
                     <Button x:Name="ArretMicro" Style="{StaticResource BtnPetitOr}" Content="Arrêter l’écoute" Visibility="Collapsed" Margin="5,0" ToolTip="Couper le micro de recherche vocale" />
                 </StackPanel>
-                <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <RadioButton x:Name="OngletBible" GroupName="Pages" Style="{StaticResource Segment}" Width="67" Content="Bible" />
-                        <RadioButton x:Name="OngletChants" GroupName="Pages" Style="{StaticResource Segment}" Width="76" Content="Chants" />
-                        <RadioButton x:Name="OngletAgenda" GroupName="Pages" Style="{StaticResource Segment}" Width="103" Content="Programme" />
-                        <RadioButton x:Name="OngletAnnonces" GroupName="Pages" Style="{StaticResource Segment}" Width="76" Content="Médias" />
-                        <RadioButton x:Name="OngletSon" GroupName="Pages" Style="{StaticResource Segment}" Width="65" Content="Son" />
-                        <RadioButton x:Name="OngletMontage" GroupName="Pages" Style="{StaticResource Segment}" Width="85" Content="Montage" />
-                        <RadioButton x:Name="OngletMiniature" GroupName="Pages" Style="{StaticResource Segment}" Width="103" Content="Miniature" />
-                        <RadioButton x:Name="OngletReglages" GroupName="Pages" Style="{StaticResource Segment}" Width="94" Content="Réglages" />
-                        <Button x:Name="EquipesBtn" Style="{StaticResource BtnPetit}" Content="Équipes" Margin="8,0" ToolTip="Enregistrer ou charger les réglages du jour" />
-                    </StackPanel>
-                </Viewbox>
+                <Button x:Name="DirectDiapo" Visibility="Collapsed" HorizontalAlignment="Center" Style="{StaticResource BtnPetitOr}" ToolTip="Revenir à la présentation en cours" />
             </DockPanel>
         </Border>
 
@@ -208,14 +217,17 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="AgendaMenu" Style="{StaticResource BtnPlat}" Padding="10,7" VerticalAlignment="Center" HorizontalAlignment="Left"
-                        ToolTip="Changer de culte, nouveau, renommer, partager sur WhatsApp, supprimer">
+                        ToolTip="Choisir une équipe par jour ou gérer le programme">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock x:Name="AgendaTitre" FontSize="17" FontWeight="ExtraBold" Foreground="{StaticResource Blanc}" TextTrimming="CharacterEllipsis" MaxWidth="320" VerticalAlignment="Center" />
                         <Path Data="M0,0 L5,5 L10,0" Stroke="{StaticResource Brume}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                               VerticalAlignment="Center" Margin="10,2,0,0" />
                     </StackPanel>
                 </Button>
+                <Button x:Name="EnregistrerEquipeBtn" Style="{StaticResource BtnPetitOr}" Content="Enregistrer" Visibility="Collapsed" ToolTip="Enregistrer le programme et les réglages de l’équipe sélectionnée" />
+                </StackPanel>
                 <local:Capitales x:Name="AgendaSurtitre" Visibility="Collapsed" />
 
                 <!-- recherche du culte (Ctrl K) : versets, chants (« wokovu 45 »), paroles et versets mal écrits, médias -->
@@ -583,6 +595,7 @@
         <Border x:Name="PanneauMontage" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Visibility="Collapsed" Background="{StaticResource Page}" />
 
         <!-- ==================== 2.3.0 : Miniature (construit en C# : Creation/PageMiniature.cs), sur toute la largeur ==================== -->
+        <Border x:Name="PanneauPowerPoint" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Visibility="Collapsed" Background="{StaticResource Page}" />
         <Border x:Name="PanneauMiniature" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Visibility="Collapsed" Background="{StaticResource Page}" />
 
         <!-- ==================== à droite : ce qui vient (Ensuite), puis les outils de l'écran, repliés ==================== -->
@@ -736,7 +749,7 @@
                             </DockPanel>
                         </StackPanel>
 
-                        <ToggleButton x:Name="TiroirTaille" Style="{StaticResource TiroirTete}" Tag="{StaticResource IconeTexte}" ToolTip="La taille des paroles à l'écran">
+                        <ToggleButton x:Name="TiroirTaille" Style="{StaticResource TiroirTete}" Tag="{StaticResource IconeTexte}" ToolTip="La taille du texte et de la référence biblique à l’écran">
                             <DockPanel>
                                 <TextBlock x:Name="TiroirTailleValeur" DockPanel.Dock="Right" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brume}" VerticalAlignment="Center" Text="100 %" />
                                 <TextBlock Text="Taille du texte" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
