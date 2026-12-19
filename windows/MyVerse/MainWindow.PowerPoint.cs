@@ -52,6 +52,8 @@ public partial class MainWindow
         DirectDiapo.Visibility = DiapoActive == null ? Visibility.Collapsed : Visibility.Visible;
         if (DiapoActive is not { } active) return;
         DirectDiapo.Content = (noir ? "Noir" : "PowerPoint") + "   ·   " + active.Libelle;
+        SuivProchain.Text = active.Index + 1 < active.Nombre ? $"Diapo {active.Index + 2}" : "Fin";
+        EcranInfo.Text = DiapoSalle && ecran == null ? "Projection fermée" : active.Destination;
         BarreTitre.Text = noir ? "PowerPoint · Noir" : "PowerPoint";
         BarreTitre.ToolTip = active.Libelle;
         BarreSous.Text = active.Libelle;
@@ -59,7 +61,7 @@ public partial class MainWindow
         BarreProgres.Visibility = Visibility.Collapsed;
         signatureProgres = "";
         Pastille.Visibility = Visibility.Collapsed;
-        if (DiapoStream) StreamInfo.Text = "PowerPoint · " + active.Libelle;
+
         if (DiapoSalle) EgliseInfo.Text = "PowerPoint · " + active.Libelle;
     }
 

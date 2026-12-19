@@ -26,13 +26,16 @@ internal partial class PagePowerPoint : UserControl
 
     void MajNom() => Nom.Text = "PowerPoint   /   " + (fichier == "" ? "Sans titre" : Path.GetFileName(fichier)) + (modifie ? " *" : "");
     string Libelle(int i) => $"{i + 1:00}    {pages[i].Nom}";
-    void Selectionner(int i)
+    void Selectionner(int i, bool reconstruire = true)
     {
         charge = true;
         index = i;
-        Liste.Items.Clear();
-        for (int j = 0; j < pages.Count; j++)
-            Liste.Items.Add(new TextBlock { Text = Libelle(j), TextTrimming = TextTrimming.CharacterEllipsis });
+        if (reconstruire)
+        {
+            Liste.Items.Clear();
+            for (int j = 0; j < pages.Count; j++)
+                Liste.Items.Add(new TextBlock { Text = Libelle(j), TextTrimming = TextTrimming.CharacterEllipsis });
+        }
         Liste.SelectedIndex = i;
         Liste.ScrollIntoView(Liste.SelectedItem);
         Titre.Text = pages[i].Titre;
@@ -42,12 +45,12 @@ internal partial class PagePowerPoint : UserControl
         charge = false;
         MajNom();
         Dessiner();
-        ActualiserDirect(fenetre.DiapoActive, fenetre.TestEstNoir);
+        ActualiserDirect(fenetre.DiapoActive, fenetre.EcranNoir);
     }
 
     void Choix(object sender, SelectionChangedEventArgs e)
     {
-        if (!charge && Liste.SelectedIndex >= 0 && Liste.SelectedIndex != index) Selectionner(Liste.SelectedIndex);
+        if (!charge && Liste.SelectedIndex >= 0 && Liste.SelectedIndex != index) Selectionner(Liste.SelectedIndex, false);
     }
 
     void Modifier(object sender, RoutedEventArgs e)
@@ -182,6 +185,7 @@ internal partial class PagePowerPoint : UserControl
     void Stop(object sender, RoutedEventArgs e) => fenetre.FinDiaporama();
     internal void Montrer(SortieDiapo sortie)
     {
+        if (Destination.SelectedIndex < 0) return;
         if (pages[index].Vide) { fenetre.Toast("Cette diapositive est vide."); return; }
         try
         {
@@ -199,7 +203,7 @@ internal partial class PagePowerPoint : UserControl
         var direct = fenetre.DiapoActive;
         int prochain = (direct?.Index ?? index) + sens;
         if (prochain < 0 || prochain >= pages.Count) { fenetre.Toast(sens > 0 ? "Dernière diapositive." : "Première diapositive."); return; }
-        Selectionner(prochain);
+        Selectionner(prochain, false);
         if (direct != null) Montrer(direct.Sortie);
     }
     internal bool Touche(KeyEventArgs e)

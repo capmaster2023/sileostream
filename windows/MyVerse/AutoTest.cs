@@ -567,12 +567,6 @@ public static class AutoTest
         R.SupprimerChant(id);
     }
 
-    /// <summary>
-    /// Siloé Stream 1.6.4 : MyStream (l'écran de Zoom et de YouTube) montre sa source principale, quoi que montre l'église ;
-    /// « Envoyer dans le stream » (S) : il montre ce que montre l'église et la suit ; « Source principale » (M) l'y ramène.
-    /// Le direct part vraiment (vers un serveur RTMP local : ffmpeg en écoute, comme YouTube), à la main, puis tout seul
-    /// (direct automatique, à l'heure dite, arrêté après sa durée).
-    /// </summary>
     static async Task TestPresentation(MainWindow w)
     {
         var fichier = Path.Combine(dossier, "Presentation.pptx");
@@ -591,9 +585,15 @@ public static class AutoTest
         var avant = w.TestEtatStream;
         page.Montrer(SortieDiapo.Eglise);
         Ok(w.DiapoActive?.Index == 0 && w.TestEtatStream == avant, "PowerPoint en salle, antenne inchangée");
+        w.TestNoir();
+        Ok(w.TestEtatStream == avant, "Noir de la présentation en salle, antenne inchangée");
+        w.TestNoir();
         page.Montrer(SortieDiapo.MyStream);
         Ok(w.TestEtatStream.Media?.Titre == "PowerPoint" && w.DiapoActive?.Sortie == SortieDiapo.MyStream,
             "PowerPoint sur MyStream");
+        var imageDirecte = w.DiapoActive?.Image;
+        page.Liste.SelectedIndex = 1;
+        Ok(w.DiapoActive?.Index == 0 && w.DiapoActive.Image == imageDirecte, "Préparer la suite sans toucher au direct");
         page.Avancer(1);
         Ok(w.DiapoActive is { Index: 1, Sortie: SortieDiapo.MyStream }, "PowerPoint : suivant garde la destination");
         page.Montrer(SortieDiapo.LesDeux);
@@ -606,6 +606,12 @@ public static class AutoTest
         w.TestPage("bible");
     }
 
+    /// <summary>
+    /// Siloé Stream 1.6.4 : MyStream (l'écran de Zoom et de YouTube) montre sa source principale, quoi que montre l'église ;
+    /// « Envoyer dans le stream » (S) : il montre ce que montre l'église et la suit ; « Source principale » (M) l'y ramène.
+    /// Le direct part vraiment (vers un serveur RTMP local : ffmpeg en écoute, comme YouTube), à la main, puis tout seul
+    /// (direct automatique, à l'heure dite, arrêté après sa durée).
+    /// </summary>
     static async Task TestMyStream(MainWindow w)
     {
         var R = App.Regie;
@@ -1247,7 +1253,12 @@ public static class AutoTest
             Ok(!w.TestEstNoir, "la diapositive suivante rallume l'écran");
 
             // 3.3 : écran par défaut — un écran principal dans le déroulé ; Retirer de l'écran revient direct dessus
-            Ok(!w.TestBarreLarge, "Livre ouvert : les pages sont dans la barre du haut (" + (int)w.ActualWidth + " px)");
+            var navigation = w.Navigation.Children.OfType<System.Windows.Controls.RadioButton>().ToArray();
+            Ok(w.TestBarreLarge && w.Navigation.IsVisible && navigation.Length == 9 &&
+                navigation.All(t => t.Tag is Geometry && t.Content is string { Length: > 0 }) &&
+                w.EquipesBtn.Tag is Geometry && w.OngletBible.TranslatePoint(new Point(), w).X < w.ColonneRail.ActualWidth &&
+                w.OngletChants.TranslatePoint(new Point(), w).Y > w.OngletBible.TranslatePoint(new Point(), w).Y,
+                "Navigation verticale à gauche, avec icônes et libellés (" + (int)w.ActualWidth + " px)");
             var principal = R.AjouterPrincipalAgenda(null);
             await Attendre(400);
             Ok(principal != null && w.TestEcranDefautChoix.Split(" | ").Count(x => x.StartsWith("Fond seul")) == 2,

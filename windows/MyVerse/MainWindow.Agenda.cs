@@ -792,7 +792,8 @@ public partial class MainWindow
         return cmdRes;
     }
     public void TestNoir() => BasculerNoir();
-    public bool TestEstNoir => noir;
+    internal bool EcranNoir => noir;
+    public bool TestEstNoir => EcranNoir;
     public string TestResume => R.Resume();
     public void TestChoisirAnnonce(Annonce a) { annonceChoisie = a; AnnonceTitre.Text = a.Titre; AnnonceTexte.Text = a.Texte; AnnoncesMaj(); }
     public Window? TestScene() { SceneBtn.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); return scene; }

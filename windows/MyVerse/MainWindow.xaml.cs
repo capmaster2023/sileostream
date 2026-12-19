@@ -487,6 +487,12 @@ public partial class MainWindow : Window
         }
         var f = Keyboard.FocusedElement;
         bool champ = f is TextBox or PasswordBox or ComboBox or ComboBoxItem;
+        if (onglet == "powerpoint" && e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control &&
+            PanneauPowerPoint.Child is Creation.PagePowerPoint editeur)
+        {
+            e.Handled = editeur.Touche(e);
+            return;
+        }
         if (champ) return;
         // 2.2.0 : sur la page Montage, Espace, S, flèches… pilotent le montage, pas l'écran de l'église
         if (onglet == "powerpoint" && PanneauPowerPoint.Child is Creation.PagePowerPoint ppt)
@@ -1065,7 +1071,8 @@ public partial class MainWindow : Window
         // écran noir : le texte est caché sans être perdu ; une nouvelle diapositive le rallume
         if (noir && !ReferenceEquals(R.Etat, etatNoir)) noir = false;
         if (DiapoActive != null && R.Cible != cibleAvantDiapo) FinDiaporama(false);
-        var e = EtatProjete();
+        // Le noir du diaporama concerne uniquement ses destinations.
+        var e = DiapoActive == null ? EtatProjete() : R.Etat;
         // OBS et la page publique : l'écran par défaut (3.3) et une source « Dans l'église » (1.3.1) n'y vont pas ;
         // MyVirtualCam (Zoom, 1.3.2) : tout ce que voit l'église, écran par défaut compris, sauf une source « Dans l'église »,
         // remplacée par l'écran par défaut (Zoom projeté ne revient pas dans Zoom) ;
