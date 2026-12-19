@@ -29,6 +29,8 @@ public partial class MainWindow
         Tiroir(TiroirTaille, CorpsTaille);
         Tiroir(TiroirRepos, CarteDefaut);
         Tiroir(TiroirAide, CorpsAide);
+        KaraokeChants.Click += (_, _) => R.ActiverKaraoke(KaraokeChants.IsChecked == true);
+        KaraokeStyle.Click += (_, _) => R.ActiverKaraoke(KaraokeStyle.IsChecked == true);
         Taille.ValueChanged += (_, _) => MajOutils();
         MajOutils();
     }
@@ -49,6 +51,11 @@ public partial class MainWindow
     void MajOutils()
     {
         var reg = App.Donnees.Reglages;
+        if (KaraokeStyle.IsChecked != reg.Karaoke || KaraokeChants.IsChecked != reg.Karaoke)
+        {
+            KaraokeStyle.IsChecked = KaraokeChants.IsChecked = reg.Karaoke;
+            if (chantOuvert != null) OuvrirChant(chantOuvert);
+        }
         TiroirStyleValeur.Text = NomsFonds.TryGetValue(reg.Theme ?? "", out var n) ? n : reg.Theme ?? "";
         if (reg.Presentation == "bandeau") TiroirStyleValeur.Text += ", bandeau";
         TiroirTailleValeur.Text = Math.Round(Taille.Value * 100) + " %";
@@ -82,6 +89,8 @@ public partial class MainWindow
             BarreTitre.Text = a.Length > 0 ? char.ToUpperInvariant(a[0]) + a[1..] : "À l'écran";
             BarreSous.Text = e.Mode == "media" ? "Média" : e.Ref is { Length: > 0 } r && r != BarreTitre.Text ? r : "";
         }
+        if (!noir && e.Karaoke && R.Cible is CibleChant cc)
+            BarreSous.Text = $"Karaoké · ligne {cc.Ligne + 1} de la strophe {cc.I + 1}";
         BarreTitre.ToolTip = BarreTitre.Text;
         BarreSous.Visibility = BarreSous.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 

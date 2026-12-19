@@ -432,7 +432,7 @@ public sealed partial class Regie
 
     void RafraichirTraduction()
     {
-        if (Etat.Mode != "chant" || Cible is not CibleChant cc || Trouver(cc.Id) is not { } c || cc.I < 0 || cc.I >= c.Sections.Count) return;
+        if (Etat.Karaoke || Etat.Mode != "chant" || Cible is not CibleChant cc || Trouver(cc.Id) is not { } c || cc.I < 0 || cc.I >= c.Sections.Count) return;
         var second = SecondChant(c, cc.I);
         if (second == Etat.Second) return;
         Etat = Etat with { Second = second };

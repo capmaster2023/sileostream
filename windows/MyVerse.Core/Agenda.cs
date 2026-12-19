@@ -294,9 +294,7 @@ public sealed partial class Regie
                 l.Add(new DiapoAgenda(e.Titre, e.Titre, new CibleDisplay(e.Id)));
                 break;
             case "chant":
-                if (Trouver(e.ChantId) is { } c)
-                    for (int i = 0; i < c.Sections.Count; i++)
-                        l.Add(new DiapoAgenda(c.Sections[i].Label.Length > 0 ? c.Sections[i].Label : $"Strophe {i + 1}", c.Sections[i].Text, new CibleChant(c.Id, i)));
+                if (Trouver(e.ChantId) is { } c) l.AddRange(DiaposChant(c));
                 break;
             case "bible":
                 if (BorneRef(e) is { } r)
@@ -340,7 +338,7 @@ public sealed partial class Regie
     /// <summary>La diapositive <paramref name="d"/> d'un élément est ce que montre <paramref name="c"/>.</summary>
     static bool MemeCible(Cible d, Cible c) => (d, c) switch
     {
-        (CibleChant a, CibleChant b) => a.Id == b.Id && a.I == b.I,
+        (CibleChant a, CibleChant b) => a == b,
         (CibleVerset a, CibleVerset b) => a.B == b.B && a.C == b.C && a.V1 == b.V1 && b.V1 == b.V2 && a.Part == b.Part,
         (CibleTexte a, CibleTexte b) => a.Element == b.Element && a.I == b.I,
         (CibleCompte a, CibleCompte b) => a.Element == b.Element,
@@ -365,7 +363,7 @@ public sealed partial class Regie
         {
             switch (x.Cible)
             {
-                case CibleChant cc: AfficherSection(cc.Id, cc.I); break;
+                case CibleChant cc: AfficherSection(cc.Id, cc.I, cc.Ligne); break;
                 case CibleVerset cv:
                     Selection = new Ref(cv.B, cv.C, cv.V1, cv.V1);
                     AfficherVerset(cv.B, cv.C, cv.V1, cv.V1, cv.Part);
@@ -387,7 +385,7 @@ public sealed partial class Regie
         Oeil?.Invoke(true);
         Etat = Etat with
         {
-            Mode = "chant", Media = null,
+            Mode = "chant", Media = null, Karaoke = false,
             Lignes = b[i].Split('\n').Where(l => l.Trim().Length > 0).ToArray(),
             Ref = "",
             Second = null,

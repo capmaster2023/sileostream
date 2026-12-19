@@ -13,6 +13,7 @@ public sealed record EtatEcran
     [JsonPropertyName("theme")] public string Theme { get; init; } = "nuit";
     [JsonPropertyName("taille")] public double Taille { get; init; } = 1;
     [JsonPropertyName("presentation")] public string Presentation { get; init; } = "plein";
+    [JsonPropertyName("karaoke"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Karaoke { get; init; }
     [JsonPropertyName("media"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SourceDisplay? Media { get; init; }
     [JsonPropertyName("second")] public TexteSecond? Second { get; init; }
 
@@ -31,7 +32,7 @@ public sealed record EtatEcran
 /// <summary>Ce qui est à l'écran : des versets (éventuellement un morceau d'un verset découpé) ou une strophe de chant.</summary>
 public abstract record Cible;
 public sealed record CibleVerset(int B, int C, int V1, int V2, int Part = 0, int Parts = 0) : Cible;
-public sealed record CibleChant(string Id, int I) : Cible;
+public sealed record CibleChant(string Id, int I, int Ligne = 0) : Cible;
 
 /// <summary>La diapositive qui viendra avec « Suivant ».</summary>
 public sealed record Suivante(Cible Cible, string Label, string Texte);
@@ -131,7 +132,7 @@ public sealed partial class Regie
         var t2 = parts == null ? Bibles.Texte2(b, c, v1, v2) : "";
         Etat = Etat with
         {
-            Mode = "verset", Media = null,
+            Mode = "verset", Media = null, Karaoke = false,
             Lignes = new[] { parts != null ? parts[p] : B.Texte(b, c, v1, v2) },
             Ref = Livres.Libelle(b, c, v1, v2) + $" ({Bibles.Etiquette()})",
             Second = t2.Length > 0 ? new EtatEcran.TexteSecond(t2) : null,
@@ -146,21 +147,13 @@ public sealed partial class Regie
     public List<Chant> Chants => donnees.Chants;
     public Chant? Trouver(string? id) => id == null ? null : donnees.Chants.FirstOrDefault(c => c.Id == id);
 
-    public void AfficherSection(string id, int i)
+    public void AfficherSection(string id, int i) => AfficherSection(id, i, 0);
+
+    public void AfficherSection(string id, int i, int ligne)
     {
-        var c = Trouver(id);
-        if (c == null || i < 0 || i >= c.Sections.Count) return;
+        if (!PlacerChant(new CibleChant(id, i, ligne))) return;
         if (!depuisAgenda) ElementCourant = null;
-        Cible = new CibleChant(id, i);
         Oeil?.Invoke(true);
-        Etat = Etat with
-        {
-            Mode = "chant", Media = null,
-            Lignes = c.Sections[i].Text.Split('\n').Where(l => l.Trim().Length > 0).ToArray(),
-            Ref = "",
-            // 3.0.0 : la traduction française d'un chant swahili, sous les paroles (seulement si on le veut)
-            Second = SecondChant(c, i),
-        };
         NoterAffichage();
         Signaler();
     }
@@ -192,7 +185,7 @@ public sealed partial class Regie
     {
         // avec des calques montrés, il reste quelque chose à l'écran : la source OBS reste visible
         Oeil?.Invoke(Etat.AvecCalques);
-        Etat = Etat with { Mode = "vide", Media = null, Lignes = Array.Empty<string>(), Ref = "", Second = null };
+        Etat = Etat with { Mode = "vide", Media = null, Lignes = Array.Empty<string>(), Ref = "", Second = null, Karaoke = false };
         Cible = null;
         ElementCourant = null;
         defautApresRetrait = false;
@@ -210,8 +203,8 @@ public sealed partial class Regie
         if (BougerAgenda(d) || BougerAnnonce(d)) return;
         if (Cible is CibleChant cc)
         {
-            var c = Trouver(cc.Id);
-            if (c != null && cc.I + d >= 0 && cc.I + d < c.Sections.Count) AfficherSection(cc.Id, cc.I + d);
+            if (VoisineChant(cc, d)?.Cible is CibleChant autre)
+                AfficherSection(autre.Id, autre.I, autre.Ligne);
             return;
         }
         if (Cible is CibleVerset cv)
@@ -247,10 +240,8 @@ public sealed partial class Regie
         if (Cible is CibleTexte) return ProchaineAnnonce();
         if (Cible is CibleChant cc)
         {
-            var c = Trouver(cc.Id);
-            if (c == null || cc.I + 1 >= c.Sections.Count) return null;
-            var s = c.Sections[cc.I + 1];
-            return new Suivante(new CibleChant(cc.Id, cc.I + 1), s.Label.Length > 0 ? s.Label : "Strophe", s.Text);
+            var s = VoisineChant(cc, 1);
+            return s == null ? null : new Suivante(s.Cible, s.Label, s.Texte);
         }
         if (Cible is CibleVerset cv)
         {
@@ -334,7 +325,8 @@ public sealed partial class Regie
             ch.Sections.InsertRange(cc.I, nouvelles);
             donnees.SauverChants();
             ChantsChange?.Invoke();
-            if (Cible is CibleChant a && a.Id == cc.Id && a.I == cc.I) AfficherSection(cc.Id, cc.I); else Signaler();
+            if (Cible is CibleChant a && a.Id == cc.Id) ActualiserChant();
+            Signaler();
             return $"{label} : {parts.Count} diapositive{(parts.Count > 1 ? "s" : "")}.";
         }
         return "";
@@ -543,7 +535,8 @@ public sealed partial class Regie
         if (TraductionChants.ATraduire(c, donnees.Reglages.Traduction) && TraductionChants.Manquantes(c).Count > 0) TraductionDemandee?.Invoke(c, "");
         if (Cible is CibleChant cc && cc.Id == c.Id)
         {
-            if (cc.I < c.Sections.Count) AfficherSection(c.Id, cc.I); else Signaler();
+            ActualiserChant();
+            Signaler();
         }
         return c.Id;
     }

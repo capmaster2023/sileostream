@@ -14,6 +14,8 @@ public sealed class ProfilEquipe
     public bool Traduction { get; set; }
     public string Theme { get; set; } = "nuit";
     public string Presentation { get; set; } = "plein";
+    public bool Karaoke { get; set; }
+    public bool CameraEnVignette { get; set; }
     public double Taille { get; set; } = 1;
     public string EcranDefaut { get; set; } = "noir";
     public int LignesDiapo { get; set; }
@@ -66,6 +68,7 @@ public sealed partial class Regie
         {
             AgendaId = Agenda.Id, Recueil = r.Recueil, Bible = Bibles.IdPrincipale, Seconde = Bibles.IdSeconde,
             Theme = r.Theme, Taille = r.Taille, Presentation = r.Presentation, EcranDefaut = EcranDefaut,
+            Karaoke = r.Karaoke, CameraEnVignette = r.CameraEnVignette,
             Traduction = r.Traduction.Afficher, LignesDiapo = r.LignesDiapo,
             Audio = r.Audio, SourceStream = r.MyStreamSource, Aucune = r.MyStreamAucune,
             Cameras = cameras.ToDictionary(a => a.Id, a => a.Source!),
@@ -125,6 +128,8 @@ public sealed partial class Regie
         r.Theme = p.Theme;
         r.Taille = p.Taille;
         r.Presentation = p.Presentation;
+        r.Karaoke = p.Karaoke;
+        r.CameraEnVignette = p.CameraEnVignette;
         r.EcranDefaut = p.EcranDefaut;
         r.LignesDiapo = p.LignesDiapo;
         r.Traduction.Afficher = p.Traduction;
@@ -133,6 +138,7 @@ public sealed partial class Regie
         r.Agenda = agenda.Id;
         Bibles.Choisir(principale);
         Bibles.DefinirSeconde(seconde);
+        ActualiserChant();
         if (Cible is CibleDefaut) { Vider(false); MontrerDefaut(); }
         donnees.SauverReglages();
         AnnoncesModifiees();

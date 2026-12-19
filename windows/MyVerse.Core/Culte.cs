@@ -47,7 +47,7 @@ public sealed partial class Regie
         }
         Cible = new CibleCompte(e.Id);
         Oeil?.Invoke(true);
-        Etat = Etat with { Mode = "chant", Media = null, Lignes = new[] { MessageCompte(e), Duree(finCompte!.Value - maintenant) }, Ref = "", Second = null };
+        Etat = Etat with { Mode = "chant", Media = null, Lignes = new[] { MessageCompte(e), Duree(finCompte!.Value - maintenant) }, Ref = "", Second = null, Karaoke = false };
         Noter("e:" + e.Id, e.Titre, "compte");
         Signaler();
     }
@@ -228,7 +228,7 @@ public sealed partial class Regie
         if (source == null) { Dire("Cette source Display est absente."); return; }
         Cible = new CibleDisplay(id);
         Oeil?.Invoke(true);
-        Etat = Etat with { Mode = "media", Media = source, Lignes = Array.Empty<string>(), Ref = titre, Second = null };
+        Etat = Etat with { Mode = "media", Media = source, Lignes = Array.Empty<string>(), Ref = titre, Second = null, Karaoke = false };
         Noter("d:" + id, titre, source.Type);
         // 1.6.6 : MyStream sans source principale : la première caméra montrée le devient
         AdopterCameraStream(id, titre, source);
@@ -258,7 +258,7 @@ public sealed partial class Regie
         ElementCourant = null;
         Cible = new CibleTexte(a.Id, i);
         Oeil?.Invoke(true);
-        Etat = Etat with { Mode = "chant", Media = null, Lignes = b[i].Split('\n').Where(l => l.Trim().Length > 0).ToArray(), Ref = "", Second = null };
+        Etat = Etat with { Mode = "chant", Media = null, Lignes = b[i].Split('\n').Where(l => l.Trim().Length > 0).ToArray(), Ref = "", Second = null, Karaoke = false };
         Noter("a:" + a.Id, a.Titre, "t" + i);
         Signaler();
     }

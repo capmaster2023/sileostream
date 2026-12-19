@@ -26,12 +26,7 @@ public sealed partial class Regie
         };
     }
 
-    public EtatEcran? EtatSection(string id, int i)
-    {
-        var c = Trouver(id);
-        if (c == null || i < 0 || i >= c.Sections.Count) return null;
-        return Neutre() with { Mode = "chant", Lignes = c.Sections[i].Text.Split('\n').Where(l => l.Trim().Length > 0).ToArray(), Second = SecondChant(c, i) };
-    }
+    public EtatEcran? EtatSection(string id, int i) => EcranChant(new CibleChant(id, i), out _);
 
     /// <summary>Une source Display : son texte ou son média.</summary>
     public EtatEcran? EtatAnnonce(Annonce a, int i = 0)
@@ -52,7 +47,7 @@ public sealed partial class Regie
         switch (c)
         {
             case CibleChant cc:
-                return EtatSection(cc.Id, cc.I);
+                return EcranChant(cc, out _);
             case CibleVerset cv:
                 if (cv.Parts > 1 && Morceaux(cv.B, cv.C, cv.V1) is { } m)
                     return Neutre() with

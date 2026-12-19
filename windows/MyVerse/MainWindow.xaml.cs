@@ -850,6 +850,13 @@ public partial class MainWindow : Window
         foreach (var s in Sections.Children.OfType<Border>())
         {
             bool direct = R.Cible is CibleChant cc && cc.Id == chantOuvert && s.Tag is int i && cc.I == i;
+            if (R.KaraokeActif && s.Child is StackPanel paroles)
+                foreach (var t in paroles.Children.OfType<TextBlock>())
+                {
+                    bool enCours = direct && R.Cible is CibleChant ligne && t.Tag is int j && ligne.Ligne == j;
+                    t.FontWeight = enCours ? FontWeights.Bold : FontWeights.Normal;
+                    t.Background = enCours ? Pinceau("VertLeger") : null;
+                }
             if (direct) { s.Background = Pinceau("OrLeger"); s.BorderBrush = Pinceau("OrVif"); }
             else { s.ClearValue(Border.BackgroundProperty); s.ClearValue(Border.BorderBrushProperty); }
         }
@@ -980,7 +987,24 @@ public partial class MainWindow : Window
                 tete.Children.Add(new TextBlock { Text = s.Label.Length > 0 ? s.Label : "Strophe", FontSize = 12, FontWeight = FontWeights.Bold, Foreground = Pinceau("Or"), TextTrimming = TextTrimming.CharacterEllipsis });
                 var corps = new StackPanel();
                 corps.Children.Add(tete);
-                corps.Children.Add(new TextBlock { Text = s.Text, FontSize = 14, LineHeight = 19.6, TextWrapping = TextWrapping.Wrap, Foreground = Pinceau("Blanc") });
+                if (R.KaraokeActif)
+                {
+                    var lignes = Regie.LignesChant(s);
+                    for (int j = 0; j < lignes.Length; j++)
+                    {
+                        int ligne = j;
+                        var t = new TextBlock { Text = lignes[j], Tag = j, FontSize = 14, Padding = new Thickness(3, 4, 3, 4),
+                            TextWrapping = TextWrapping.Wrap, Foreground = Pinceau("Blanc"), Cursor = Cursors.Hand,
+                            ToolTip = "Chanter à partir de cette ligne" };
+                        t.MouseLeftButtonDown += (_, e) =>
+                        {
+                            e.Handled = true;
+                            if (chantOuvert != null) R.AfficherSection(chantOuvert, k, ligne);
+                        };
+                        corps.Children.Add(t);
+                    }
+                }
+                else corps.Children.Add(new TextBlock { Text = s.Text, FontSize = 14, LineHeight = 19.6, TextWrapping = TextWrapping.Wrap, Foreground = Pinceau("Blanc") });
                 var carte = new Border { Style = (Style)FindResource("CarteSection"), Child = corps, Tag = i, ToolTip = "Clic : afficher · double-clic : modifier" };
                 carte.MouseLeftButtonDown += (_, e) =>
                 {
@@ -1047,8 +1071,9 @@ public partial class MainWindow : Window
             return;
         }
         if (chantOuvert == null) { Toast("Choisissez d'abord un chant."); return; }
-        int i = R.Cible is CibleChant cc && cc.Id == chantOuvert ? cc.I : 0;
-        R.AfficherSection(chantOuvert, i);
+        var cc = R.Cible as CibleChant;
+        if (cc != null && cc.Id == chantOuvert) R.AfficherSection(chantOuvert, cc.I, cc.Ligne);
+        else R.AfficherSection(chantOuvert, 0);
     }
 
     void OuvrirDecoupe(Cible c)
