@@ -7,7 +7,7 @@ Unicode true
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "3.0.1"
+  !define VERSION "4.0.0"
 !endif
 !define APP "Siloé Stream"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\SiloeStream"
@@ -23,7 +23,7 @@ SetCompressor /SOLID lzma
 !define MUI_FINISHPAGE_RUN "$INSTDIR\SiloeStream.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Lancer Siloé Stream"
 
-VIProductVersion "3.0.1.0"
+VIProductVersion "4.0.0.0"
 VIAddVersionKey /LANG=1036 "ProductName" "Siloé Stream"
 VIAddVersionKey /LANG=1036 "FileDescription" "Installateur de Siloé Stream"
 VIAddVersionKey /LANG=1036 "FileVersion" "${VERSION}"
