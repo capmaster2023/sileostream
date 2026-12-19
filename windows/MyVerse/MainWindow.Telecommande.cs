@@ -23,14 +23,23 @@ public partial class MainWindow
         ["aube"] = "Aube", ["lin"] = "Lin", ["ciel"] = "Ciel", ["nuit"] = "Nuit", ["noir"] = "Noir", ["vert"] = "Vert", ["transparent"] = "Transparent",
     };
 
+    bool changementKaraoke;
+
+    void ChangerKaraoke(bool actif)
+    {
+        changementKaraoke = true;
+        try { R.ActiverKaraoke(actif); }
+        finally { changementKaraoke = false; }
+    }
+
     void InitTelecommande()
     {
         Tiroir(TiroirStyle, CorpsStyle);
         Tiroir(TiroirTaille, CorpsTaille);
         Tiroir(TiroirRepos, CarteDefaut);
         Tiroir(TiroirAide, CorpsAide);
-        KaraokeChants.Click += (_, _) => R.ActiverKaraoke(KaraokeChants.IsChecked == true);
-        KaraokeStyle.Click += (_, _) => R.ActiverKaraoke(KaraokeStyle.IsChecked == true);
+        KaraokeChants.Click += (_, _) => ChangerKaraoke(KaraokeChants.IsChecked == true);
+        KaraokeStyle.Click += (_, _) => ChangerKaraoke(KaraokeStyle.IsChecked == true);
         Taille.ValueChanged += (_, _) => MajOutils();
         MajOutils();
     }

@@ -101,7 +101,8 @@ public sealed partial class Regie
         if (ElementCourant is { } el && Cible is { } c)
         {
             var lib = el.Type == "chant" && Trouver(el.ChantId) is { } ch ? ch.Title : el.Titre;
-            Noter("e:" + el.Id, lib, c.ToString(), el.Type == "chant" ? "chant" : "");
+            // Une strophe ne compte qu'une fois dans le résumé, même en karaoké.
+            Noter("e:" + el.Id, lib, c is CibleChant chant ? "s" + chant.I : c.ToString(), el.Type == "chant" ? "chant" : "");
             return;
         }
         switch (Cible)

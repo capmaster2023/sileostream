@@ -89,7 +89,7 @@ public partial class MainWindow
 
     /// <summary>Ce qui part à l'écran : l'état de la régie, ou rien du tout (ni texte, ni calque) pendant l'écran noir.</summary>
     EtatEcran EtatProjete() =>
-        noir ? R.Etat with { Mode = "vide", Media = null, Lignes = Array.Empty<string>(), Ref = "", Second = null, Calques = null, Rang = 0 } : R.Etat;
+        noir ? R.Etat with { Mode = "vide", Media = null, Lignes = Array.Empty<string>(), Ref = "", Second = null, Karaoke = false, Calques = null, Rang = 0 } : R.Etat;
 
     /// <summary>Pour la page OBS : chaque calque dit le fichier de son image vivante.</summary>
     static EtatEcran AvecImagesObs(EtatEcran e) =>

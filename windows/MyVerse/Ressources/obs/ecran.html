@@ -40,6 +40,10 @@
   .mode-verset #ref { white-space: nowrap; line-height: 1.2; margin-top: 1.67vh; }
   .mode-verset.pres-bandeau #ref { margin-top: 1.3vh; }
   .mode-chant #texte { font-family: var(--sans); font-weight: 700; line-height: 1.25; }
+  .karaoke #scene { transition: none; }
+  .karaoke.pres-plein #scene { inset: 4vh 3.5vw; }
+  .karaoke #texte, .karaoke #texte2 { white-space: nowrap; flex: none; line-height: 1.25; }
+  .karaoke #texte2 { font-family: var(--sans); font-weight: 500; font-style: normal; opacity: .72; margin-top: 2vh; }
   /* bandeau : texte en bas de l'écran (pratique avec le fond vert) */
   .pres-bandeau #scene { inset: auto 5vw 5vh 5vw; height: 30vh; justify-content: center; background: rgba(10,16,40,.88); border-radius: 2rem; padding: 3vh 4vw; box-shadow: 0 1rem 4rem rgba(0,0,0,.5); }
   .pres-bandeau #ref { margin-top: 1.4rem; font-size: 2.6rem; }
@@ -71,6 +75,19 @@ const scene = document.getElementById('scene'), texte = document.getElementById(
 let courant = null;
 let facteur = 1;
 function ajuster() {
+  if (document.body.classList.contains('karaoke')) {
+    const css = getComputedStyle(scene);
+    const largeur = scene.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    const hauteur = scene.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - parseFloat(getComputedStyle(texte2).marginTop);
+    function ligne(el, px) {
+      el.style.fontSize = px + 'px';
+      if (el.scrollWidth > largeur * .97) el.style.fontSize = px * largeur * .97 / el.scrollWidth + 'px';
+      return parseFloat(el.style.fontSize);
+    }
+    const taille = ligne(texte, Math.min(20 * innerHeight / 108 * facteur, hauteur * .43));
+    ligne(texte2, taille * .8);
+    return;
+  }
   if (document.body.classList.contains('mode-verset')) {
     const css = getComputedStyle(scene);
     const largeur = scene.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
@@ -180,22 +197,27 @@ function afficherSeul(e) {
   document.body.className = 'theme-' + (e.theme || 'nuit') + ' vivant mode-' + (e.mode || 'vide') + ' pres-' + (e.presentation || 'plein');
   const vide = !e.mode || e.mode === 'vide';
   // 3.0.0 : sous un chant swahili, sa traduction française (seulement si on la montre)
-  const deux = (e.mode === 'verset' || e.mode === 'chant') && e.second && e.second.texte ? e.second.texte : '';
-  const cle = JSON.stringify([e.mode, e.lignes, e.ref, e.taille, e.presentation, deux]);
+  const karaoke = e.mode === 'chant' && e.karaoke === true;
+  document.body.classList.toggle('karaoke', karaoke);
+  const deux = karaoke ? (e.lignes?.[1] || '\u00a0')
+    : (e.mode === 'verset' || e.mode === 'chant') && e.second && e.second.texte ? e.second.texte : '';
+  const cle = JSON.stringify([e.mode, e.lignes, e.ref, e.taille, e.presentation, deux, karaoke]);
   if (cle === courant) return;
   const avant = courant;
   courant = cle;
   scene.classList.add('cache');
   setTimeout(() => {
+    if (courant !== cle) return;
     texte.textContent = '';
-    for (const l of e.lignes || []) { const s = document.createElement('span'); s.className = 'ligne'; s.textContent = l; texte.appendChild(s); }
+    const lignes = e.lignes || [];
+    for (const l of karaoke ? lignes.slice(0, 1) : lignes) { const s = document.createElement('span'); s.className = 'ligne'; s.textContent = l; texte.appendChild(s); }
     texte2.textContent = deux;
     refEl.textContent = e.ref || '';
     facteur = e.taille > 0 ? e.taille : 1;
     ajuster();
-    if (e.mode !== 'verset' && e.taille) { texte.style.fontSize = (parseFloat(texte.style.fontSize) * e.taille) + 'rem'; if (deux) texte2.style.fontSize = (parseFloat(texte2.style.fontSize) * e.taille) + 'rem'; }
+    if (!karaoke && e.mode !== 'verset' && e.taille) { texte.style.fontSize = (parseFloat(texte.style.fontSize) * e.taille) + 'rem'; if (deux) texte2.style.fontSize = (parseFloat(texte2.style.fontSize) * e.taille) + 'rem'; }
     if (!vide && !displayActif) scene.classList.remove('cache');
-  }, avant && !vide ? 380 : 0);
+  }, avant && !vide && !karaoke ? 380 : 0);
 }
 window.addEventListener('message', (ev) => {
   if (!ev.data || !ev.data.siloe) return;
@@ -226,7 +248,7 @@ if (!enfant) if (location.protocol !== 'http:' || location.hostname === 'absolut
 // la régie écrit aussi l'état dans le stockage local : l'écran suit même si la régie est rechargée
 if (!enfant) window.addEventListener('storage', (ev) => { if (ev.key === 'siloe-etat' && ev.newValue) try { afficher(JSON.parse(ev.newValue)); } catch (x) {} });
 if (!enfant) try { const s = localStorage.getItem('siloe-etat'); if (s) afficher(JSON.parse(s)); } catch (x) {}
-document.fonts.addEventListener('loadingdone', () => { if (document.body.classList.contains('mode-verset')) ajuster(); });
+document.fonts.addEventListener('loadingdone', () => { if (document.body.matches('.mode-verset,.karaoke')) ajuster(); });
 window.addEventListener('resize', () => { if (courant) ajuster(); });
 document.addEventListener('dblclick', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); });
 document.addEventListener('mousemove', () => { document.body.style.cursor = 'default'; clearTimeout(window._c); window._c = setTimeout(() => (document.body.style.cursor = 'none'), 2000); });

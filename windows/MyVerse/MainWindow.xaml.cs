@@ -1093,6 +1093,12 @@ public partial class MainWindow : Window
 
     void MajEcranTout()
     {
+        // Une modification de style ne doit ni rallumer une sortie masquée, ni interrompre un diaporama.
+        if (changementKaraoke)
+        {
+            if (noir) etatNoir = R.Etat;
+            if (DiapoActive != null) cibleAvantDiapo = R.Cible;
+        }
         // écran noir : le texte est caché sans être perdu ; une nouvelle diapositive le rallume
         if (noir && !ReferenceEquals(R.Etat, etatNoir)) noir = false;
         if (DiapoActive != null && R.Cible != cibleAvantDiapo) FinDiaporama(false);

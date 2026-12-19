@@ -1123,6 +1123,7 @@ if (Actif())
         "la prévisualisation annonce exactement la prochaine paire");
     rg.Bouger(1);
     Ok(rg.PositionAgenda(chant) == 1 && rg.Etat.Lignes.SequenceEqual(new[] { "Deux", "Trois" }), "une seule ligne à la fois");
+    Egal(rg.Resume(), "Chemin", "une strophe sur plusieurs lignes n'est comptée qu'une fois");
     rg.ChoisirEcranDefaut("fond");
     rg.Effacer();
     rg.Bouger(-1);

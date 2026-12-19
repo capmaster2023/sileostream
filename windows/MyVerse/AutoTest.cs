@@ -562,13 +562,18 @@ public static class AutoTest
             t.TestEnregistrer();
         });
         Ok(R.Etat.Second?.Texte == "Jésus est Seigneur\nIl est vivant", "3.0.0 : une traduction corrigée à la main : l'écran suit tout de suite");
-        R.ActiverKaraoke(true);
+        w.TestNoir();
+        w.KaraokeChants.IsChecked = true;
+        w.KaraokeChants.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         await Attendre(250);
+        Ok(w.TestEstNoir, "Changer le style du chant ne rallume pas l'écran noir");
+        if (w.TestEstNoir) w.TestNoir();
         Ok(w.KaraokeChants.IsChecked == true && w.KaraokeStyle.IsChecked == true &&
             R.Etat.Second == null && R.Etat.Lignes.Count == 2, "Karaoké dans Chants et Style, deux lignes sans traduction");
         R.Bouger(1);
         Ok(R.Etat.Lignes.SequenceEqual(new[] { "Amefufuka" }), "Karaoké, ligne suivante seule à la fin");
-        R.ActiverKaraoke(false);
+        w.KaraokeStyle.IsChecked = false;
+        w.KaraokeStyle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         Ok(R.Etat.Second?.Texte == "Jésus est Seigneur\nIl est vivant", "Traduction retrouvée en quittant le karaoké");
         w.TestMontrerTraduction(avant);
         R.Effacer();
