@@ -2214,6 +2214,8 @@ if (Actif())
     Reference("Ivyakozwe n'intumwa igice ca kabiri umurongo wa mbere", 43, 2, 1);
     Reference("Yuda umurongo wa kabiri", 64, 1, 2);
     Reference("Itanguriro 1:1 Yohana 3:16", 42, 3, 16);
+    Reference("Itanguriro 1:1 1 Yohana 1:9", 61, 1, 9);
+    Reference("Itanguriro igice ca mbere umurongo wa kabiri Yohana 3:16", 42, 3, 16);
     Reference("Matayo igice ca gatanu imirongo ya gatatu gushika ku wa gatandatu", 39, 5, 3, 6);
     Reference("Yohana 3:16-18", 42, 3, 16, 18);
     var debut = Ecouter("dusome muri Yohana");

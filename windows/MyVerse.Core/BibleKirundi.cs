@@ -97,14 +97,15 @@ public static class BibleKirundi
             return n + u;
         }
 
-        int Livre(int position, ref int suite)
+        int Livre(int position, int finPrecedente, ref int suite)
         {
             string nom = Alias.GetValueOrDefault(Mot(position), Mot(position));
             if (LivresParNom.ContainsKey("1 " + nom))
             {
                 int avant = position - 1;
                 if (Mot(avant) is "ca" or "c" or "ya" or "rya" or "ku" or "kwa") avant--;
-                int rang = Ordre(Mot(avant));
+                // Dans « Itanguriro 1:1 Yohana 3:16 », le dernier 1 est déjà consommé.
+                int rang = avant >= finPrecedente ? Ordre(Mot(avant)) : 0;
                 if (rang == 0 && Mot(suite) is "wa" or "ya" or "rya" or "ca" or "ubwa" or "uwa")
                 {
                     rang = Ordre(Mot(suite + 1));
@@ -121,10 +122,11 @@ public static class BibleKirundi
         public List<Ref> Lire(Bible bible, ref Ref? contexte)
         {
             var refs = new List<Ref>();
+            int finPrecedente = 0;
             for (int i = 0; i < mots.Length; i++)
             {
                 int k = i + 1;
-                int b = Livre(i, ref k);
+                int b = Livre(i, finPrecedente, ref k);
                 bool livre = b >= 0;
                 if (livre)
                 {
@@ -171,6 +173,7 @@ public static class BibleKirundi
                     fin = Nombre(ref k);
                 }
                 i = Math.Max(i, k - 1);
+                finPrecedente = k;
                 if (bible.Versets(b, c).Count == 0) { contexte = null; continue; }
                 contexte = new Ref(b, c, 0, 0);
                 if (v < 0 || (marqueur && v == 0) || fin < v) continue;

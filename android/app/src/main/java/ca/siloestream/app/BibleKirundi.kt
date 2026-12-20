@@ -70,6 +70,7 @@ object BibleKirundi {
             return n + u
         }
         var i = 0
+        var finPrecedente = 0
         while (i < t.size) {
             val pos = i++
             k = i
@@ -77,7 +78,7 @@ object BibleKirundi {
             if ("1 $nom" in livres) {
                 var j = pos - 1
                 if (mot(j) in listOf("ca", "c", "ya", "rya", "ku", "kwa")) j--
-                var rang = unites[mot(j)] ?: mot(j).toIntOrNull()
+                var rang = if (j >= finPrecedente) unites[mot(j)] ?: mot(j).toIntOrNull() else null
                 if (rang == null && mot(k) in listOf("wa", "ya", "rya", "ca", "ubwa", "uwa")) {
                     rang = unites[mot(k + 1)] ?: mot(k + 1).toIntOrNull()
                     if (rang != null) k += 2
@@ -118,6 +119,7 @@ object BibleKirundi {
                 fin = nombre()
             }
             i = maxOf(i, k)
+            finPrecedente = k
             if (bible.versets(b, c).isEmpty()) { contexte = null; continue }
             contexte = Ref(b, c, 0, 0)
             if (v < 0 || (verset && v == 0) || fin < v) continue
