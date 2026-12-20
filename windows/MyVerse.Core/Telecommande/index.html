@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f8f4">
+<title>Télécommande · Siloé Stream</title>
+<link rel="stylesheet" href="/telecommande/style.css">
+<script defer src="/telecommande/sha256.min.js"></script>
+<script defer src="/telecommande/app.js"></script>
+</head>
+<body>
+<header><div class="bar">
+  <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#126149"/><path stroke="#fcf8e6" stroke-width="2" stroke-linecap="round" fill="none" d="M20 8v13m-5-8h10M7 17q8 0 13 7 5-7 13-7v10q-7 0-13 5-6-5-13-5zM20 24v7"/></svg>
+  <div class="brand"><b>Siloé Stream</b><div id="status" role="status">Connexion…</div></div>
+  <button id="access" class="tag" aria-label="Accès et connexion">Accès</button>
+</div></header>
+<main>
+  <aside id="details" hidden>
+    <h2 id="machine">Connexion locale</h2><p id="device"></p>
+    <p id="rights"></p><button id="logout">Oublier cette connexion</button>
+  </aside>
+  <section id="waiting" class="box"><h1>Télécommande</h1><p id="notice">Connexion au PC sur le réseau local…</p><button id="retry">Réessayer</button></section>
+  <div id="remote" hidden>
+    <section id="regie">
+      <div class="heading"><h1>Régie</h1><span id="output"></span></div>
+      <article id="preview">
+        <div class="line"><span id="live">À L’ÉCRAN</span><span id="format"></span></div>
+        <div id="screen"></div><div id="reference"></div>
+      </article>
+      <div class="next"><span>À suivre</span><strong id="following"></strong></div>
+      <div class="pair"><button data-action="prev" data-icon="prev">Précédent</button><button class="primary" data-action="next" data-icon="next">Suivant</button></div>
+      <div class="pair"><button data-action="noir" data-icon="black" id="black">Noir</button><button class="danger" data-action="clear" data-icon="clear">Retirer</button></div>
+      <div id="rest"><h2>Écran de repos</h2><select aria-label="Écran de repos" id="default" data-write></select></div>
+    </section>
+    <section id="bible" hidden>
+      <h1>Bible</h1>
+      <div class="search"><input type="search" id="ref" placeholder="Jean 3:16 ou mots du verset" aria-label="Référence ou mots du verset" enterkeyhint="search">
+        <button id="find" data-icon="search" class="primary" aria-label="Rechercher"></button></div>
+      <div class="pair"><select aria-label="Livre" id="book"><option value="">Livre</option></select><select aria-label="Chapitre" id="chapter" disabled><option>Chapitre</option></select></div>
+      <details><summary>Détecteur de versets</summary>
+        <div class="pair"><select id="lang" aria-label="Langue"><option value="fr">Français</option><option value="rn">Kirundi</option></select><button id="listen" data-icon="mic">Écouter</button></div>
+        <p id="voicehint">La dictée du téléphone peut utiliser un service en ligne. Les références trouvées s’ouvrent en aperçu.</p>
+        <div class="search"><input id="dictation" placeholder="Dicter au clavier ou écrire" aria-label="Référence dictée"><button id="parse">Lire</button></div>
+      </details>
+      <div id="bibleResults" class="results" aria-live="polite"></div>
+    </section>
+    <section id="chants" hidden>
+      <h1>Chants</h1>
+      <input id="lyrics" type="search" placeholder="Titre, numéro ou paroles" aria-label="Chercher un chant">
+      <div id="songs" class="results"></div>
+    </section>
+    <section id="programme" hidden>
+      <div class="heading"><h1>Programme</h1><button data-icon="refresh" id="refresh" aria-label="Actualiser"></button></div>
+      <div class="pair tabs"><button id="order" class="selected">Déroulé</button><button id="mediaTab">Médias</button></div>
+      <div id="schedule"><h2 id="service"></h2><div id="agenda" class="results"></div></div>
+      <div id="media" hidden class="results"></div>
+    </section>
+    <section id="camera" hidden>
+      <div class="heading"><h1>MyCam</h1><span id="tally"></span></div>
+      <div id="message" hidden class="box"><p></p><button id="ack">Message reçu</button></div>
+      <video id="video" autoplay muted playsinline hidden></video><img id="photo" alt="Aperçu de la caméra" hidden>
+      <p id="camhint">Choisissez ce téléphone comme source MyCam sur le PC.</p>
+      <div class="pair" id="camActions"><button data-write id="startCam" class="primary">Démarrer</button><button data-write id="flip">Retourner</button></div>
+      <label class="upload">Prendre ou choisir une photo<input type="file" accept="image/*" id="file" data-write></label>
+      <button id="stopCam" class="danger" hidden>Arrêter la caméra</button>
+    </section>
+  </div>
+</main>
+<div role="status" id="toast" hidden></div>
+<nav hidden aria-label="Télécommande">
+  <button data-tab="regie" data-icon="sliders">Régie</button><button data-tab="bible" data-icon="book">Bible</button>
+  <button data-tab="chants" data-icon="music">Chants</button><button data-tab="programme" data-icon="list">Programme</button>
+  <button data-tab="camera" data-icon="camera">MyCam</button>
+</nav>
+</body>
+</html>

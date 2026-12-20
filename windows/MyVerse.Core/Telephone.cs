@@ -23,6 +23,7 @@ public sealed class AppareilsJumeles
         [JsonPropertyName("lastSeen"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public string? LastSeen { get; set; }
         /// <summary>1.7.1 : le rôle du téléphone (« admin » si absent : les téléphones déjà jumelés gardent tout).</summary>
         [JsonPropertyName("role"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Role { get; set; }
+        [JsonPropertyName("sansAffichage"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool SansAffichage { get; set; }
         /// <summary>1.9.1 : le compte Google du membre (téléphone venu par l'église, sans code QR) ; il lui faut un billet valide.</summary>
         [JsonPropertyName("compte"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Compte { get; set; }
     }
@@ -82,13 +83,15 @@ public sealed class AppareilsJumeles
         }
     }
 
-    public void Ajouter(string deviceId, string nom, byte[] cle)
+    public void Ajouter(string deviceId, string nom, byte[] cle, bool lectureSeule = false)
     {
         lock (verrou)
         {
             var now = Maintenant();
+            var ancien = d.Devices.FirstOrDefault(x => x.DeviceId == deviceId);
             d.Devices.RemoveAll(x => x.DeviceId == deviceId);
-            d.Devices.Add(new Appareil { DeviceId = deviceId, Name = nom, Key = Telephone.B64(cle), Paired = now, LastSeen = now });
+            d.Devices.Add(new Appareil { DeviceId = deviceId, Name = nom, Key = Telephone.B64(cle), Paired = now, LastSeen = now,
+                SansAffichage = lectureSeule || ancien?.SansAffichage == true, Role = ancien?.Role });
             Sauver();
         }
     }
@@ -142,6 +145,22 @@ public sealed class AppareilsJumeles
     public string Role(string deviceId)
     {
         lock (verrou) return Roles.Nettoyer(d.Devices.FirstOrDefault(x => x.DeviceId == deviceId)?.Role);
+    }
+
+    public bool PeutAfficher(string deviceId)
+    {
+        lock (verrou) return d.Devices.Any(a => a.DeviceId == deviceId && !a.SansAffichage);
+    }
+
+    internal void AutoriserAffichage(string deviceId, bool autoriser)
+    {
+        lock (verrou)
+        {
+            var a = d.Devices.FirstOrDefault(x => x.DeviceId == deviceId);
+            if (a == null) return;
+            a.SansAffichage = !autoriser;
+            Sauver();
+        }
     }
 
     public void ChangerRole(string deviceId, string role)
@@ -211,7 +230,7 @@ public static class Roles
         return Nettoyer(role) switch
         {
             Admin => true,
-            Bible => commande is "bible.preview" or "bible.search" or "bible.show" or "bible.get" or "sync.get" or "next" or "prev" or "clear" or "noir",
+            Bible => commande is "bible.livres" or "bible.dictee" or "bible.preview" or "bible.search" or "bible.show" or "bible.get" or "sync.get" or "next" or "prev" or "clear" or "noir",
             Chants => commande is "song.search" or "song.open" or "song.show" or "sync.get" or "bible.get" or "next" or "prev" or "clear" or "noir",
             Camera => commande is "cam.info" or "cam.ack",
             Affichage => commande is "display.list" or "display.show" or "default.set" or "agenda.get" or "agenda.show" or "sync.get" or "next" or "prev" or "clear" or "noir",
@@ -227,7 +246,7 @@ public static class Roles
 /// Télécommande Android : serveur WebSocket sur le réseau local (port 47900 à 47909), découverte UDP (47901),
 /// jumelage par code QR et authentification HMAC. Même protocole que le module réseau de la 3.x.
 /// </summary>
-public sealed class Telephone : IDisposable
+public sealed partial class Telephone : IDisposable
 {
     public const int PremierPort = 47900, DernierPort = 47909, PortDecouverte = 47901, Protocole = 1;
     /// <summary>Fonctions du PC annoncées au téléphone : 2 = Siloé Stream 4.0 (déroulé, écran par défaut, noir, MyCam).</summary>
@@ -457,7 +476,7 @@ public sealed class Telephone : IDisposable
                (relais != null ? "&relay=" + Uri.EscapeDataString(relais) : "");
     }
 
-    public void FermerJumelage() { lock (phones) cleJumelage = null; }
+    public void FermerJumelage() { lock (phones) { cleJumelage = null; jumelageWeb = null; } }
 
     /// <summary>1.7.0 : l'adresse du relais si le contrôle à distance est actif (Réglages › À distance), sinon null.</summary>
     public string? RelaisActif()
@@ -540,20 +559,27 @@ public sealed class Telephone : IDisposable
                 int i = l.IndexOf(':');
                 if (i > 0) h[l[..i].Trim()] = l[(i + 1)..].Trim();
             }
+            var demande = lignes[0].Split(' ');
+            var chemin = demande.Length > 1 ? demande[1] : "/";
+            bool web = chemin == "/telecommande/ws";
             if (!(h.TryGetValue("Upgrade", out var up) && up.Equals("websocket", StringComparison.OrdinalIgnoreCase)) || !h.TryGetValue("Sec-WebSocket-Key", out var cle))
             {
-                var demande = lignes[0].Split(' ');
-                var chemin = demande.Length > 1 ? demande[1] : "/";
+                if (chemin == "/telecommande" || chemin.StartsWith("/telecommande/", StringComparison.Ordinal))
+                {
+                    if (demande[0] == "GET" && Local(c, h, false)) await TelecommandePage(s, chemin, h["Host"]);
+                    return;
+                }
                 if (chemin == "/suivre" || chemin.StartsWith("/suivre/", StringComparison.Ordinal) || chemin.StartsWith("/suivre?", StringComparison.Ordinal))
                     await Suivre(s, chemin, qui);
                 else await PageTest(s);
                 return;
             }
+            if (web && (demande[0] != "GET" || !Local(c, h, true))) return;
             var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(cle.Trim() + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
             var rep = Encoding.ASCII.GetBytes($"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n");
             await s.WriteAsync(rep, fin.Token);
             using var ws = WebSocket.CreateFromStream(s, new WebSocketCreationOptions { IsServer = true, KeepAliveInterval = TimeSpan.FromSeconds(15) });
-            await Session(ws, qui);
+            await Session(ws, qui, web);
         }
         catch (Exception e) when (e is IOException or SocketException or WebSocketException or OperationCanceledException or ObjectDisposedException) { }
         catch (Exception e) { Journal.Erreur($"téléphone {qui}", e); }
@@ -844,7 +870,7 @@ boucle();
         }
     }
 
-    async Task Session(WebSocket ws, string qui)
+    async Task Session(WebSocket ws, string qui, bool web)
     {
         async Task Refus(string code, string message)
         {
@@ -862,6 +888,11 @@ boucle();
         if (hello == null) return;
         string Champ(JsonObject o, string k) => o[k] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
         var deviceId = Champ(hello, "deviceId");
+        if (web != EstWeb(deviceId) || (web && (!BonjourSiloe(hello) || deviceId.Length > 64)))
+        {
+            await Refus("protocol", "Mode de jumelage incompatible.");
+            return;
+        }
         var cnonce = Champ(hello, "cnonce");
         if (Champ(hello, "t") != "hello" || deviceId.Length == 0 || cnonce.Length == 0)
         {
@@ -869,6 +900,7 @@ boucle();
             return;
         }
         var nomTel = Champ(hello, "deviceName").Trim();
+        if (web) nomTel = "Web · " + new string(nomTel.Where(x => !char.IsControl(x)).Take(32).ToArray());
         qui = $"« {nomTel} » ({qui})";
         if (Champ(hello, "pcId") != PcId)
         {
@@ -877,10 +909,20 @@ boucle();
         }
         bool jumelage = hello["pair"] is JsonValue pv && pv.TryGetValue<bool>(out var pb) && pb;
         byte[]? cle;
+        InvitationWeb? invitation = null;
         CompteEglise.Billet? billet = null;
         if (jumelage)
         {
-            lock (phones) cle = cleJumelage != null && DateTime.UtcNow < jumelageFin ? DeriverCle(cleJumelage, PcId, deviceId, BonjourSiloe(hello)) : null;
+            lock (phones)
+            {
+                if (web)
+                {
+                    invitation = jumelageWeb;
+                    cle = invitation != null && invitation.Id == deviceId && DateTime.UtcNow < invitation.Fin
+                        ? DeriverCle(invitation.Secret, PcId, deviceId, true) : null;
+                }
+                else cle = cleJumelage != null && DateTime.UtcNow < jumelageFin ? DeriverCle(cleJumelage, PcId, deviceId, BonjourSiloe(hello)) : null;
+            }
             if (cle == null)
             {
                 await Refus("pairing_closed", "Code QR expiré : ouvrez « Téléphone » dans MyVerse et scannez de nouveau.");
@@ -890,7 +932,7 @@ boucle();
         else
         {
             // 1.9.1 : membre de l'église (compte Google) : billet signé par le serveur avec le secret de ce PC
-            var billetTxt = Champ(hello, "compte");
+            var billetTxt = web ? "" : Champ(hello, "compte");
             var eglise = billetTxt.Length > 0 ? CompteEglise.Lire(dossier) : null;
             if (eglise != null && CompteEglise.Verifier(billetTxt, B64Dec(eglise.Secret), PcId, deviceId, DateTimeOffset.UtcNow) is { } b)
             {
@@ -937,10 +979,23 @@ boucle();
         }
         else if (jumelage)
         {
-            store.Ajouter(deviceId, nom, cle);
+            if (web && !Consommer(invitation))
+            {
+                await Refus("pairing_closed", "Ce code a déjà servi ou a expiré.");
+                return;
+            }
+            store.Ajouter(deviceId, nom, cle, lectureSeule: web);
             Journal.Info($"nouveau téléphone jumelé : {nom}");
         }
-        else store.Vu(deviceId, nom);
+        else
+        {
+            if (store.Cle(deviceId) is not byte[] active || !CryptographicOperations.FixedTimeEquals(active, cle))
+            {
+                await Refus("revoked", "Télécommande révoquée.");
+                return;
+            }
+            store.Vu(deviceId, nom);
+        }
 
         Journal.Info($"téléphone connecté : {qui}");
         var p = new Connexion { Ws = ws, DeviceId = deviceId, Nom = nom, Role = store.Role(deviceId) };
@@ -949,8 +1004,9 @@ boucle();
         {
             var bienvenue = new JsonObject { ["t"] = "welcome", ["v"] = Protocole, ["pcName"] = NomPc, ["paired"] = jumelage, ["proto"] = Fonctions, ["codecs"] = Codecs(), ["camHorloge"] = true, ["role"] = p.Role };
             // 1.7.0 : le téléphone apprend le relais (contrôle à distance) à sa prochaine connexion sur le Wi-Fi : rien à rescanner
-            if (RelaisActif() is { } relais) bienvenue["relay"] = relais;
-            if (CompteEglise.Lire(dossier) is { } egl) { bienvenue["eglise"] = egl.Eglise; bienvenue["egliseNom"] = egl.Nom; }
+            bienvenue["afficher"] = store.PeutAfficher(deviceId);
+            if (!web && RelaisActif() is { } relais) bienvenue["relay"] = relais;
+            if (!web && CompteEglise.Lire(dossier) is { } egl) { bienvenue["eglise"] = egl.Eglise; bienvenue["egliseNom"] = egl.Nom; }
             await Envoyer(p, bienvenue);
             if (dernierEtat.Length > 0) await Envoyer(p, dernierEtat);
             Prevenir();
@@ -966,7 +1022,7 @@ boucle();
                 long arrivee = Horloge.Ns();
                 if (recu.Value.Binaire)
                 {
-                    if (!Roles.Images(p.Role)) continue;
+                    if (!Roles.Images(p.Role) || !store.PeutAfficher(deviceId)) continue;
                     if (Cameras.Recevoir(deviceId, nom, flux.GetBuffer(), (int)flux.Length, arrivee) && !p.Camera) DevientCamera(p);
                     continue;
                 }
@@ -980,10 +1036,15 @@ boucle();
                     continue;
                 }
                 // 1.7.1 : ce que le rôle ne permet pas est refusé (sans message pour les demandes automatiques de l'app)
-                if (!Roles.Permis(p.Role, t))
+                if (!Roles.Permis(p.Role, t) || (web && !CommandeWeb(t)))
                 {
                     if (!Roles.Automatique(t) && m["rid"] is { } ridRefus)
                         await Envoyer(p, new JsonObject { ["t"] = "error", ["rid"] = ridRefus.DeepClone(), ["message"] = $"Ce téléphone est « {Roles.Nom(p.Role)} » : demandez à l'admin de changer son rôle (Siloé Stream › Téléphone)." });
+                    continue;
+                }
+                if (ModifieAffichage(t) && !store.PeutAfficher(p.DeviceId))
+                {
+                    await Envoyer(p, new JsonObject { ["t"] = "error", ["rid"] = m["rid"]?.DeepClone(), ["message"] = "Affichage désactivé sur le PC." });
                     continue;
                 }
                 _ = Traiter(p, t, m);
@@ -1019,6 +1080,13 @@ boucle();
     async Task Traiter(Connexion p, string t, JsonObject d)
     {
         var rid = d["rid"]?.DeepClone();
+        // Recontrôler sur le fil de la régie, y compris une commande mise en file avant le retrait.
+        Task SurRegie(Func<Task> action) => surUi(() =>
+        {
+            if (!Roles.Permis(store.Role(p.DeviceId), t) || (ModifieAffichage(t) && !store.PeutAfficher(p.DeviceId)))
+                return Erreur("Commande refusée par la régie.");
+            return action();
+        });
         Task Rep(JsonObject msg)
         {
             var o = new JsonObject();
@@ -1054,10 +1122,43 @@ boucle();
                     Journal.Info("PC détaché de l'église");
                     await Rep(new JsonObject { ["t"] = "compte.lie", ["eglise"] = "", ["nom"] = "" });
                     return;
+                case "bible.livres":
+                {
+                    var livres = new JsonArray();
+                    await SurRegie(() =>
+                    {
+                        for (int b = 0; b < Livres.Nombre; b++)
+                            livres.Add(new JsonObject { ["nom"] = Livres.Nom(b), ["n"] = regie.Bibles.Principale.NombreChapitres(b) });
+                        return Task.CompletedTask;
+                    });
+                    await Rep(new JsonObject { ["t"] = "livres", ["liste"] = livres });
+                    break;
+                }
+                case "bible.dictee":
+                {
+                    var texte = Ch("texte");
+                    if (texte.Length > 500) { await Erreur("Dictée trop longue."); break; }
+                    var refs = new JsonArray();
+                    await SurRegie(() =>
+                    {
+                        if (Ch("langue") == "rn")
+                        {
+                            Ref? contexte = null;
+                            foreach (var r in BibleKirundi.References(texte, regie.Bibles.Principale, ref contexte))
+                                refs.Add(Livres.Libelle(r.B, r.C, r.V1, r.V2));
+                        }
+                        else foreach (var citation in RechercheVocale.References(texte))
+                            if (Livres.Lire(citation) is Ref r && regie.Bibles.Principale.Borner(r) is Ref valide && (r.V1 == 0 || r == valide))
+                                refs.Add(Livres.Libelle(r.B, r.C, r.V1, r.V2));
+                        return Task.CompletedTask;
+                    });
+                    await Rep(new JsonObject { ["t"] = "dictee", ["refs"] = refs });
+                    break;
+                }
                 case "bible.preview":
                 {
                     Apercu? a = null;
-                    await surUi(() => { a = regie.ApercuRef(Ch("ref")); return Task.CompletedTask; });
+                    await SurRegie(() => { a = regie.ApercuRef(Ch("ref")); return Task.CompletedTask; });
                     if (a == null) { await Erreur($"Référence introuvable : « {Ch("ref")} »"); break; }
                     var vs = new JsonArray();
                     foreach (var (v, tx) in a.Versets) vs.Add(new JsonObject { ["v"] = v, ["t"] = tx });
@@ -1068,7 +1169,7 @@ boucle();
                 {
                     var q = Ch("q").Trim();
                     List<Bible> versions = new();
-                    await surUi(() => { versions = regie.Bibles.Versions(); return Task.CompletedTask; });
+                    await SurRegie(() => { versions = regie.Bibles.Versions(); return Task.CompletedTask; });
                     // mots même mal écrits, dans toutes les Bibles installées ; « v » = version où le verset a été trouvé
                     var res = q.Length >= 3 ? await Task.Run(() => Recherche.Chercher(versions, q, 60, out _)) : new List<Recherche.Resultat>();
                     var liste = new JsonArray();
@@ -1079,14 +1180,14 @@ boucle();
                 case "bible.show":
                 {
                     bool ok = false;
-                    await surUi(() => { ok = regie.AfficherRef(Ch("ref")); return Task.CompletedTask; });
+                    await SurRegie(() => { ok = regie.AfficherRef(Ch("ref")); return Task.CompletedTask; });
                     if (!ok) await Erreur($"Référence introuvable : « {Ch("ref")} »");
                     break;
                 }
                 case "song.search":
                 {
                     var liste = new JsonArray();
-                    await surUi(() =>
+                    await SurRegie(() =>
                     {
                         foreach (var c in regie.ChercherChants(Ch("q")))
                             liste.Add(new JsonObject { ["id"] = c.Id, ["title"] = Texte.Espaces.Replace(c.Title, " "), ["author"] = c.Author ?? "" });
@@ -1098,7 +1199,7 @@ boucle();
                 case "song.open":
                 {
                     JsonObject? r = null;
-                    await surUi(() =>
+                    await SurRegie(() =>
                     {
                         var c = regie.Trouver(Ch("id"));
                         if (c != null)
@@ -1116,7 +1217,7 @@ boucle();
                 {
                     bool ok = false;
                     int i = d["i"] is JsonValue iv && (iv.TryGetValue<int>(out var ii) || (iv.TryGetValue<string>(out var si) && int.TryParse(si, out ii))) ? ii : 0;
-                    await surUi(() =>
+                    await SurRegie(() =>
                     {
                         if (regie.Trouver(Ch("id")) != null) { ok = true; regie.AfficherSection(Ch("id"), i); }
                         return Task.CompletedTask;
@@ -1127,7 +1228,7 @@ boucle();
                 case "display.list":
                 {
                     var liste = new JsonArray();
-                    await surUi(() =>
+                    await SurRegie(() =>
                     {
                         foreach (var a in regie.Annonces)
                             liste.Add(new JsonObject { ["id"] = a.Id, ["titre"] = a.Titre, ["type"] = a.Source?.Type ?? "texte", ["description"] = a.Source?.Type == "camera" ? "Périphérique de capture vidéo" : a.Source?.Type == "mycam" ? "Téléphone MyCam" : a.Source?.Type == "fenetre" ? "Capture de fenêtre" : a.Source?.Type == "image" ? "Image" : a.Texte, ["diapos"] = regie.DiaposAnnonce(a) });
@@ -1139,7 +1240,7 @@ boucle();
                 case "display.show":
                 {
                     bool ok = false;
-                    await surUi(() =>
+                    await SurRegie(() =>
                     {
                         if (regie.Annonces.FirstOrDefault(a => a.Id == Ch("id")) is { } a) { regie.AfficherAnnonce(a); ok = true; }
                         return Task.CompletedTask;
@@ -1151,17 +1252,17 @@ boucle();
                 case "noir":
                 {
                     bool ok = false;
-                    await surUi(() => { if (regie.BasculerNoir is { } b) { b(); ok = true; } return Task.CompletedTask; });
+                    await SurRegie(() => { if (regie.BasculerNoir is { } b) { b(); ok = true; } return Task.CompletedTask; });
                     if (!ok) await Erreur("Écran noir indisponible.");
                     break;
                 }
                 case "default.set":
-                    await surUi(() => { regie.ChoisirEcranDefaut(Ch("id")); return Task.CompletedTask; });
+                    await SurRegie(() => { regie.ChoisirEcranDefaut(Ch("id")); return Task.CompletedTask; });
                     break;
                 case "agenda.get":
                 {
                     JsonObject? r = null;
-                    await surUi(() => { r = AgendaTelephone(); return Task.CompletedTask; });
+                    await SurRegie(() => { r = AgendaTelephone(); return Task.CompletedTask; });
                     await Rep(r!);
                     break;
                 }
@@ -1169,7 +1270,7 @@ boucle();
                 {
                     bool ok = false;
                     int i = d["i"] is JsonValue iv && iv.TryGetValue<int>(out var ii) ? ii : 0;
-                    await surUi(() =>
+                    await SurRegie(() =>
                     {
                         if (regie.Agenda.Elements.FirstOrDefault(x => x.Id == Ch("id")) is { } e) { regie.AfficherElement(e, i); ok = true; }
                         return Task.CompletedTask;
@@ -1180,7 +1281,7 @@ boucle();
                 case "agenda.add":
                 {
                     string? erreur = null;
-                    await surUi(() =>
+                    await SurRegie(() =>
                     {
                         if (Ch("type") == "chant")
                         {
@@ -1204,22 +1305,22 @@ boucle();
                     if (texte != null) MessageVu?.Invoke(p.DeviceId, texte);
                     break;
                 }
-                case "next": await surUi(() => { regie.Bouger(1); return Task.CompletedTask; }); break;
+                case "next": await SurRegie(() => { regie.Bouger(1); return Task.CompletedTask; }); break;
                 case "app.quit":
                 {
                     // 1.7.0 : fermer Siloé Stream depuis le téléphone (de chez soi) ; l'agent « à distance » peut le redémarrer
                     string? refus = "Impossible de fermer Siloé Stream d'ici.";
-                    if (FermerDemande is { } fermer) await surUi(() => { refus = fermer(); return Task.CompletedTask; });
+                    if (FermerDemande is { } fermer) await SurRegie(() => { refus = fermer(); return Task.CompletedTask; });
                     if (refus != null) await Erreur(refus);
                     else await Rep(new JsonObject { ["t"] = "app.etat", ["app"] = "fermeture" });
                     break;
                 }
-                case "prev": await surUi(() => { regie.Bouger(-1); return Task.CompletedTask; }); break;
-                case "clear": await surUi(() => { regie.Effacer(); return Task.CompletedTask; }); break;
+                case "prev": await SurRegie(() => { regie.Bouger(-1); return Task.CompletedTask; }); break;
+                case "clear": await SurRegie(() => { regie.Effacer(); return Task.CompletedTask; }); break;
                 case "state.get":
                 {
                     string etat = "";
-                    await surUi(() => { etat = EtatTelephone(); return Task.CompletedTask; });
+                    await SurRegie(() => { etat = EtatTelephone(); return Task.CompletedTask; });
                     dernierEtat = etat;
                     await Envoyer(p, etat);
                     break;
@@ -1228,7 +1329,7 @@ boucle();
                 case "sync.get":
                 {
                     JsonObject? r = null;
-                    await surUi(() =>
+                    await SurRegie(() =>
                     {
                         var e = regie.Etat;
                         var bibles = new JsonArray();
@@ -1252,7 +1353,7 @@ boucle();
                     Bible? b = null;
                     Bibles.Info? info = null;
                     var id = Ch("id");
-                    await surUi(() => { info = regie.Bibles.InfoDe(id); b = info != null ? (id == regie.Bibles.IdPrincipale ? regie.Bibles.Principale : regie.Bibles.Charger(id)) : null; return Task.CompletedTask; });
+                    await SurRegie(() => { info = regie.Bibles.InfoDe(id); b = info != null ? (id == regie.Bibles.IdPrincipale ? regie.Bibles.Principale : regie.Bibles.Charger(id)) : null; return Task.CompletedTask; });
                     if (b == null || info == null) { await Erreur("Bible introuvable sur le PC."); break; }
                     var gz = await Task.Run(() =>
                     {

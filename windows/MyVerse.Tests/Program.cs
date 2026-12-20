@@ -634,6 +634,10 @@ if (Actif())
     Ok(tel.Connectes().Contains("tel-1"), "téléphone connecté");
     if (ws1 != null)
     {
+        tel.AutoriserAffichage("tel-1", false);
+        await Env(ws1, new { t = "clear", rid = "limite" });
+        Egal((string?)(await Rec(ws1, "error"))?["rid"], "limite", "le bouton d'affichage s'applique aussi à l'APK");
+        tel.AutoriserAffichage("tel-1", true);
         await Env(ws1, new { t = "bible.show", @ref = "jn 3 16", rid = 1 });
         var st = await Rec(ws1, "state");
         Egal((string?)st?["ref"], "Jean 3:16 (LSG)", "bible.show → état reçu");
@@ -728,6 +732,83 @@ if (Actif())
     }
     var dev = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(don.Dossier, "devices.json")))!;
     Ok((string?)dev["pcId"] == tel.PcId && dev["devices"] is System.Text.Json.Nodes.JsonArray, "devices.json au format de la 3.x");
+
+    // Télécommande web. La page seule est publique. Un seul jumelage, puis le même défi à chaque reconnexion.
+    {
+        var origine = $"http://127.0.0.1:{tel.Port}";
+        var invitation = new Uri(tel.OuvrirJumelageWeb("127.0.0.1")!);
+        var fragment = System.Web.HttpUtility.ParseQueryString(invitation.Fragment[1..]);
+        var idWeb = fragment["id"]!;
+        var cleWeb = Telephone.DeriverCle(Telephone.B64Dec(fragment["secret"]!), tel.PcId, idWeb, true);
+        using var httpWeb = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        var html = await httpWeb.GetStringAsync(invitation);
+        Ok(invitation.Query.Length == 0 && !html.Contains(fragment["secret"]!) && html.Contains("/telecommande/app.js"), "code privé dans le fragment du QR");
+        foreach (var f in new[] { "style.css", "sha256.min.js", "app.js" })
+            Ok((await httpWeb.GetStringAsync(origine + "/telecommande/" + f)).Length > 500, "ressource locale " + f);
+
+        async Task<System.Net.WebSockets.ClientWebSocket> Navigateur(string site)
+        {
+            var ws = new System.Net.WebSockets.ClientWebSocket();
+            ws.Options.SetRequestHeader("Origin", site);
+            using var delai = new CancellationTokenSource(5000);
+            try { await ws.ConnectAsync(new Uri($"ws://127.0.0.1:{tel.Port}/telecommande/ws"), delai.Token); }
+            catch { ws.Dispose(); throw; }
+            return ws;
+        }
+        try { using var interdit = await Navigateur("https://example.org"); Ok(false, "origine tierce refusée"); }
+        catch (System.Net.WebSockets.WebSocketException) { Ok(true, "origine tierce refusée"); }
+        async Task Bonjour(System.Net.WebSockets.ClientWebSocket ws, bool pair)
+            => await Env(ws, new { t = "hello", v = 2, pcId = tel.PcId, deviceId = idWeb, deviceName = "iPhone test", pair, cnonce = "mobile" });
+        async Task AuthWeb(System.Net.WebSockets.ClientWebSocket ws, bool pair)
+        {
+            await Bonjour(ws, pair);
+            var challenge = await Rec(ws, "challenge");
+            var nonce = (string)challenge!["nonce"]!;
+            Egal((string?)challenge["proof"], Telephone.PreuveServeur(cleWeb, "mobile", nonce, true), "preuve du PC pour le navigateur");
+            await Env(ws, new { t = "auth", mac = Telephone.MacClient(cleWeb, nonce, idWeb) });
+            var accueil = await Rec(ws, "welcome");
+            Ok((bool?)accueil?["afficher"] == false && accueil?["relay"] == null, "télécommande locale sans droit d’afficher");
+        }
+        using var web = await Navigateur(origine);
+        await AuthWeb(web, true);
+        Ok(!tel.CodeWebActif && tel.Connectes().Contains(idWeb), "un seul appareil par QR web");
+        using (var second = await Navigateur(origine))
+        {
+            await Bonjour(second, true);
+            Egal((string?)(await Rec(second))?["code"], "pairing_closed", "code web déjà utilisé");
+        }
+        await Env(web, new { t = "bible.preview", @ref = "Jean 3:16", rid = "a" });
+        Egal((string?)(await Rec(web, "preview"))?["livre"], "Jean", "préparer un verset sans l'afficher");
+        await Env(web, new { t = "bible.dictee", texte = "Yohana igice ca gatatu umurongo wa cumi na gatandatu", langue = "rn", rid = "b" });
+        Egal((string?)(await Rec(web, "dictee"))?["refs"]?[0], "Jean 3:16", "dictée en kirundi sur le web");
+        foreach (var t in new[] { "bible.show", "song.show", "default.set", "display.show", "agenda.show", "next", "prev", "clear", "noir", "agenda.add" })
+        {
+            await Env(web, new { t, @ref = "Jean 3:16", rid = t });
+            Egal((string?)(await Rec(web, "error"))?["rid"], t, t + " refusé par le PC");
+        }
+        tel.AutoriserAffichage(idWeb, true);
+        Egal((bool?)(await Rec(web, "permissions"))?["afficher"], true, "activation immédiate");
+        await Env(web, new { t = "app.quit", rid = "quitter" });
+        Egal((string?)(await Rec(web, "error"))?["rid"], "quitter", "la page ne ferme pas le PC");
+        await Env(web, new { t = "bible.show", @ref = "Psaumes 23:1", rid = "c" });
+        var resultatWeb = await Rec(web, "state");
+        Ok(((string?)resultatWeb?["ref"] ?? "").Contains("23:1"), "le téléphone autorisé projette un verset", resultatWeb?.ToJsonString());
+        tel.AutoriserAffichage(idWeb, false);
+        Egal((bool?)(await Rec(web, "permissions"))?["afficher"], false, "retrait immédiat");
+        await Env(web, new { t = "clear", rid = "d" });
+        Egal((string?)(await Rec(web, "error"))?["rid"], "d", "après retrait, l'écran reste inchangé");
+        Ok(!new AppareilsJumeles(don.Dossier).PeutAfficher(idWeb), "autorisation sauvegardée");
+        using var reprise = await Navigateur(origine);
+        await AuthWeb(reprise, false);
+        tel.Revoquer(idWeb);
+        Ok(!tel.Store.PeutAfficher(idWeb) && tel.Store.Cle(idWeb) == null, "révocation de la télécommande");
+        if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+        {
+            using var testMobile = Process.Start(new ProcessStartInfo("node", "windows/tests/telecommande.cjs") { UseShellExecute = false })!;
+            if (!testMobile.WaitForExit(60000)) testMobile.Kill(true);
+            Ok(testMobile.HasExited && testMobile.ExitCode == 0, "page mobile dans Edge, QR, Bible, chants, permissions et régie");
+        }
+    }
 
     // page « suivre » : l'assemblée suit sur son téléphone (sans jumelage, lecture seule)
     using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) })
