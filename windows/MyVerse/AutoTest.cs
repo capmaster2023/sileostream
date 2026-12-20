@@ -1111,6 +1111,32 @@ public static class AutoTest
         }
     }
 
+    // Sur une demande de fusion, tester le paquet téléchargé et le décodage CPU dans l'exécutable publié.
+    // Sur un poste de test, SILOE_TEST_KIRUNDI_WAV permet de vérifier une citation enregistrée de Jean 3:16.
+    static async Task TestMoteurKirundi()
+    {
+        var wav = Environment.GetEnvironmentVariable("SILOE_TEST_KIRUNDI_WAV");
+        if (Environment.GetEnvironmentVariable("GITHUB_EVENT_NAME") != "pull_request" && string.IsNullOrEmpty(wav)) return;
+        using var delai = new CancellationTokenSource(TimeSpan.FromSeconds(180));
+        try
+        {
+            if (!Voix.VoixKirundi.Present)
+                await Voix.VoixKirundi.TelechargerAsync(new Progress<double>(), delai.Token, test: true);
+            using var lecteur = new NAudio.Wave.WaveFileReader(wav ?? Voix.VoixKirundi.Exemple);
+            var son = new List<float>();
+            while (lecteur.ReadNextSampleFrame() is { } frame) son.Add(frame[0]);
+            int hz = lecteur.WaveFormat.SampleRate;
+            var mono = Enumerable.Range(0, (int)(son.Count * 16000L / hz)).Select(i => son[(int)(i * (long)hz / 16000)]).ToArray();
+            var t = await Voix.ModeleVoix.ReconnaitreAsync(mono, "", "", RechercheVocale.Kirundi, delai.Token);
+            Ok(t.Any(char.IsLetter), "4.3.0 Kirundi · Omnilingual ASR · transcription du fichier de test");
+            if (wav != null)
+                Ok(RechercheVocale.Analyser(App.Regie, t, RechercheVocale.Kirundi, null).Ouvrir?.Ref is { B: 42, C: 3, V1: 16 },
+                    "4.3.0 Kirundi · Yohana 3:16 enregistré");
+        }
+        catch (Exception e) { Echec("4.3.0 Kirundi · " + e); }
+        finally { await Voix.ModeleVoix.LibererKirundiAsync(); }
+    }
+
     public static async void Lancer(MainWindow w, string sortie)
     {
         dossier = sortie;
@@ -1125,6 +1151,7 @@ public static class AutoTest
                 goto Fin;
             }
 
+            var testKirundi = Task.Run(TestMoteurKirundi);
             Note($"Siloé Stream {App.Version} · données : {App.Donnees.Dossier} · {App.Donnees.Chants.Count} chants");
             // 4.2 : au premier lancement, Siloé Stream est vide ; seules les Bibles libres de droits LSG 1910 et King James sont livrées
             Ok(App.Donnees.Chants.Count == 0 && App.Audio.Config.Sons.Count == 0 && App.Donnees.Annonces.Count == 0,
@@ -1890,6 +1917,7 @@ public static class AutoTest
 
             // 2.2.0 : le montage et l'export
             await TestMontage(w);
+            await testKirundi;
 
             // recueil PDF (lecture du PDF par PdfPig)
             var pdf = Path.Combine(Environment.CurrentDirectory, "windows", "MyVerse.Tests", "donnees", "recueil-test.pdf");
