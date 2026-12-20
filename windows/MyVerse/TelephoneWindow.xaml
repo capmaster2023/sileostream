@@ -2,35 +2,44 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:MyVerse.Ui"
-        Title="Télécommande Android" Width="860" SizeToContent="Height" ResizeMode="NoResize">
+        Title="Télécommandes" Width="930" SizeToContent="Height" MaxHeight="780" ResizeMode="CanResize">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="22,18,22,20">
-        <TextBlock Text="Télécommande Android" Style="{StaticResource Titre2}" Margin="0,0,0,14" />
+        <DockPanel Margin="0,0,0,14">
+            <Button x:Name="Fermer" DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Fermer" MinWidth="100" IsCancel="True"/>
+            <TextBlock Text="Télécommandes" Style="{StaticResource Titre2}" VerticalAlignment="Center" />
+        </DockPanel>
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="300" />
-                <ColumnDefinition Width="20" />
+                <ColumnDefinition Width="264" />
+                <ColumnDefinition Width="24" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <StackPanel>
-                <Border Width="280" Height="280" Background="White" CornerRadius="12">
-                    <Grid>
-                        <TextBlock x:Name="QrAttente" Text="Préparation du code…" Foreground="#10183A" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="20" />
-                        <Image x:Name="Qr" Width="264" Height="264" RenderOptions.BitmapScalingMode="NearestNeighbor" />
-                    </Grid>
-                </Border>
-                <TextBlock x:Name="Info" Style="{StaticResource Muet}" Margin="0,10,0,0" />
-            </StackPanel>
+            <Border Width="264" Height="264" Background="White" CornerRadius="12" VerticalAlignment="Top">
+                <Grid>
+                    <TextBlock x:Name="QrAttente" Text="Préparation du code…" Foreground="#10183A" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="20" />
+                    <Image x:Name="Qr" Width="252" Height="252" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                </Grid>
+            </Border>
             <StackPanel Grid.Column="2">
-                <TextBlock TextWrapping="Wrap" Margin="0,0,0,10">
-                    <Run Text="Dans l'app" /> <Run Text="Siloé Stream" FontWeight="Bold" /><Run Text=", touchez" /> <Run Text="Scanner le code QR" FontWeight="Bold" /><Run Text=". Une seule fois : ensuite le téléphone se reconnecte tout seul, même si l'adresse du PC change." />
-                </TextBlock>
-                <TextBlock Style="{StaticResource Muet}" FontSize="14" Text="Le code n'est valable que tant que cette fenêtre est ouverte. Le téléphone et le PC doivent être sur le même Wi-Fi." />
-                <TextBlock Text="Téléphones jumelés" FontSize="14" FontWeight="Bold" Foreground="{StaticResource Or}" Margin="0,14,0,6" />
-                <StackPanel x:Name="Liste" />
-                <TextBlock x:Name="Parefeu" Style="{StaticResource Muet}" FontSize="14" Margin="0,10,0,0" />
+                <WrapPanel>
+                    <Button x:Name="Web" Content="Sans appli · iPhone et Android" Style="{StaticResource BtnOr}" Margin="0,0,8,6" />
+                    <Button x:Name="Appli" Content="Appli Android" Style="{StaticResource Btn}" Margin="0,0,0,6" />
+                </WrapPanel>
+                <TextBlock x:Name="Consigne" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="15" Margin="0,8,0,8"/>
+                <TextBlock x:Name="Details" Style="{StaticResource Muet}" TextWrapping="Wrap" FontSize="14"/>
+                <WrapPanel Margin="0,10,0,0">
+                    <ComboBox x:Name="Reseau" MinWidth="160" Height="34" ToolTip="Adresse du PC sur le Wi-Fi du téléphone" Margin="0,0,8,6"/>
+                    <Button x:Name="Renouveler" Style="{StaticResource BtnPetit}" Content="Nouveau code" Height="34" />
+                </WrapPanel>
+                <TextBlock x:Name="Info" Style="{StaticResource Muet}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                <TextBlock x:Name="Parefeu" Style="{StaticResource Muet}" TextWrapping="Wrap" FontSize="13" Margin="0,6,0,0" />
                 <Button x:Name="ParefeuBtn" Style="{StaticResource BtnPetit}" Content="Autoriser dans le pare-feu" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed" />
             </StackPanel>
         </Grid>
-        <Button x:Name="Fermer" Style="{StaticResource Btn}" Content="Fermer" HorizontalAlignment="Right" MinWidth="110" Margin="0,16,0,0" IsCancel="True" />
+        <TextBlock Text="Appareils jumelés" FontSize="16" FontWeight="Bold" Margin="0,18,0,4"/>
+        <TextBlock Style="{StaticResource Muet}" TextWrapping="Wrap" Text="Retirer l’affichage laisse la recherche et les aperçus disponibles. Révoquer supprime l’accès." Margin="0,0,0,10"/>
+        <StackPanel x:Name="Liste"/>
     </StackPanel>
+    </ScrollViewer>
 </local:FenetreDialogue>

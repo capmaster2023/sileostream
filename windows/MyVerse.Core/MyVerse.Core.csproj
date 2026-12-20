@@ -9,4 +9,7 @@
     <LangVersion>latest</LangVersion>
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Telecommande/*.html;Telecommande/*.css;Telecommande/*.js" LogicalName="Telecommande.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

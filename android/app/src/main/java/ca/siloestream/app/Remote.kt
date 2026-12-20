@@ -74,6 +74,7 @@ class Remote(private val context: Context, val store: Store) {
     val route = MutableStateFlow("")
     /** Siloé Stream 1.7.1 : le rôle de ce téléphone, donné par le PC (« admin », « bible », « chants », « camera »). */
     val role = MutableStateFlow(store.role)
+    val affichageAutorise = MutableStateFlow(true)
     /** 1.9.1 : l'église à laquelle le PC est relié (vide : aucune). */
     val eglisePc = MutableStateFlow("")
     private var agendaVu = -1
@@ -201,6 +202,7 @@ class Remote(private val context: Context, val store: Store) {
 
     /** MyCam : [len] octets de [data] à partir de [debut]. */
     fun sendBinary(data: ByteArray, debut: Int, len: Int): Boolean {
+        if (!affichageAutorise.value) return false
         val s = socket ?: return false
         if (s.queueSize() > 1_200_000L) return false
         return s.send(data.toByteString(debut, len))
@@ -232,6 +234,10 @@ class Remote(private val context: Context, val store: Store) {
 
     /** Commande vers la régie du PC. Renvoie false si le PC n'est pas joignable. */
     fun send(type: String, vararg fields: Pair<String, Any?>): Boolean {
+        if (!affichageAutorise.value && type in setOf("bible.show", "song.show", "agenda.show", "display.show", "default.set", "agenda.add", "next", "prev", "noir", "clear", "app.quit")) {
+            Bulles.dire("Affichage désactivé sur le PC.")
+            return false
+        }
         val s = socket ?: return false
         val o = JSONObject().put("t", type).put("rid", (++rid).toString())
         for ((k, v) in fields) o.put(k, v)
@@ -388,6 +394,7 @@ class Remote(private val context: Context, val store: Store) {
 
             // connecté
             val name = w.optString("pcName", p.pcName)
+            affichageAutorise.value = w.optBoolean("afficher", true)
             val agent = w.optBoolean("agent", false)
             log("connecté à « $name » ($ou)" + (if (pair) " · jumelage réussi" else "") + (if (agent) " · Siloé Stream fermé sur le PC" else ""))
             // 1.7.0 : le PC donne son relais (contrôle à distance actif) : ce téléphone le joindra aussi par Internet
@@ -423,6 +430,7 @@ class Remote(private val context: Context, val store: Store) {
                 while (true) {
                     val m = JSONObject(inbox.receive())
                     when (m.optString("t")) {
+                        "permissions" -> affichageAutorise.value = m.optBoolean("afficher", false)
                         "_closed" -> {
                             log("connexion perdue : " + m.optString("err", "?"))
                             return Result.CLOSED

@@ -132,6 +132,8 @@ private fun Principal(remote: Remote) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             BandeauMiseAJour(remote)
             BandeauSiloeFerme(remote)
+            val affichage by remote.affichageAutorise.collectAsState()
+            if (!affichage) T("Lecture seule · Affichage désactivé sur le PC", taille = 13.sp, poids = FontWeight.Bold, couleur = C.Ambre, centre = true)
             Box(Modifier.weight(1f).fillMaxWidth().then(if (clavier) Modifier.imePadding() else Modifier)) {
                 when (onglet) {
                     0 -> RegieOnglet(remote) { reglages = true }

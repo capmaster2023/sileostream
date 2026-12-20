@@ -12,7 +12,8 @@ namespace MyVerse.Ui;
 /// </summary>
 public partial class TelephoneWindow : FenetreDialogue
 {
-    bool demande, dejaDemande;
+    bool demande, dejaDemande, web = true;
+    readonly System.Windows.Threading.DispatcherTimer rotation = new() { Interval = TimeSpan.FromMinutes(9) };
 
     public TelephoneWindow()
     {
@@ -24,21 +25,14 @@ public partial class TelephoneWindow : FenetreDialogue
         }
         else
         {
-            var url = t.OuvrirJumelage();
-            try
-            {
-                Qr.Source = CodeQr(url);
-                QrAttente.Visibility = Visibility.Collapsed;
-            }
-            catch (Exception x)
-            {
-                QrAttente.Text = "Code QR impossible : " + x.Message;
-                Journal.Erreur("code QR", x);
-            }
-            var ip = Telephone.AdressesLocales().FirstOrDefault();
-            Info.Text = ip != null
-                ? $"{t.NomPc} · test depuis le téléphone : ouvrez http://{ip}:{t.Port} dans Chrome (la page « Siloé Stream ✓ » doit s'afficher)"
-                : $"{t.NomPc} · aucune adresse réseau : branchez le PC au Wi-Fi ou au réseau";
+            foreach (var ip in Telephone.AdressesLocales()) Reseau.Items.Add(ip);
+            if (Reseau.Items.Count > 0) Reseau.SelectedIndex = 0;
+            Reseau.SelectionChanged += (_, _) => AfficherCode(true);
+            Web.Click += (_, _) => AfficherCode(true);
+            Appli.Click += (_, _) => AfficherCode(false);
+            Renouveler.Click += (_, _) => AfficherCode(web);
+            rotation.Tick += (_, _) => AfficherCode(web);
+            AfficherCode(Reseau.Items.Count > 0);
         }
         Appareils();
         MajParefeu();
@@ -46,6 +40,7 @@ public partial class TelephoneWindow : FenetreDialogue
         App.ParefeuChange += ParefeuChange;
         Closed += (_, _) =>
         {
+            rotation.Stop();
             t.Change -= Changement;
             App.ParefeuChange -= ParefeuChange;
             t.FermerJumelage();
@@ -67,7 +62,45 @@ public partial class TelephoneWindow : FenetreDialogue
         }));
     }
 
-    void Changement() => Dispatcher.BeginInvoke(new Action(Appareils));
+    void Changement() => Dispatcher.BeginInvoke(new Action(() =>
+    {
+        if (!IsLoaded) return;
+        Appareils();
+        if (web && !App.Telephone.CodeWebActif && Reseau.SelectedItem != null) AfficherCode(true);
+    }));
+
+    void AfficherCode(bool navigateur)
+    {
+        var tel = App.Telephone;
+        tel.FermerJumelage();
+        web = navigateur;
+        Web.Style = Style_(web ? "BtnOr" : "Btn");
+        Appli.Style = Style_(web ? "Btn" : "BtnOr");
+        Reseau.Visibility = web ? Visibility.Visible : Visibility.Collapsed;
+        Consigne.Text = web
+            ? "Sur le même Wi-Fi, scannez avec l’appareil photo, puis ouvrez le lien."
+            : "Dans l’application Android Siloé Stream, touchez « Scanner le code QR ».";
+        Details.Text = web
+            ? "Un code par appareil. Autorisez l’affichage dans la liste ci-dessous. Utilisez un réseau de confiance, la connexion locale est en HTTP."
+            : "Gardez cette fenêtre ouverte pendant le jumelage. L’application se reconnectera automatiquement.";
+        var ip = Reseau.SelectedItem as string;
+        Info.Text = ip != null ? $"{tel.NomPc} · {ip} · code renouvelé automatiquement" : "Connectez le PC au réseau Wi-Fi du téléphone.";
+        var url = web ? tel.OuvrirJumelageWeb(ip) : tel.OuvrirJumelage();
+        Qr.Source = null;
+        QrAttente.Visibility = Visibility.Visible;
+        QrAttente.Text = "Aucune adresse Wi-Fi disponible.";
+        try
+        {
+            if (url != null)
+            {
+                Qr.Source = CodeQr(url);
+                QrAttente.Visibility = Visibility.Collapsed;
+            }
+        }
+        catch (Exception e) { QrAttente.Text = "Code QR indisponible."; Journal.Erreur("code QR", e); }
+        rotation.Stop();
+        rotation.Start();
+    }
 
     /// <summary>Code QR (noir sur blanc, bien lisible par l'appareil photo).</summary>
     public static BitmapImage CodeQr(string texte)
@@ -104,9 +137,20 @@ public partial class TelephoneWindow : FenetreDialogue
             };
             DockPanel.SetDock(x, Dock.Right);
             ligne.Children.Add(x);
+            bool autorise = App.Telephone.Store.PeutAfficher(id);
+            var droit = new Button
+            {
+                Style = Style_(autorise ? "BtnPetit" : "BtnPetitOr"),
+                Content = autorise ? "Retirer l’affichage" : "Autoriser l’affichage",
+                ToolTip = autorise ? "Passer en lecture seule" : "Autoriser les commandes du rôle choisi",
+                Height = 34, MinWidth = 155, Margin = new Thickness(0, 0, 8, 0)
+            };
+            droit.Click += (_, _) => App.Telephone.AutoriserAffichage(id, !App.Telephone.Store.PeutAfficher(id));
+            DockPanel.SetDock(droit, Dock.Right);
+            ligne.Children.Add(droit);
             // 1.7.1 : le rôle du téléphone (Admin, Versets, Chants, Caméraman)
             var role = new ComboBox { Width = 130, Height = 32, Margin = new Thickness(0, 0, 8, 0), VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Ce que ce téléphone a le droit de faire" };
-            foreach (var r in Roles.Tous) role.Items.Add(new ComboBoxItem { Content = Roles.Nom(r), Tag = r });
+            foreach (var r in Roles.Tous) role.Items.Add(new ComboBoxItem { Content = Telephone.EstWeb(id) && r == Roles.Admin ? "Régie complète" : Roles.Nom(r), Tag = r });
             var actuel = App.Telephone.Store.Role(id);
             role.SelectedIndex = Array.IndexOf(Roles.Tous, actuel);
             role.SelectionChanged += (_, _) =>
