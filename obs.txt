@@ -1,0 +1,4 @@
+OBS 33.0.1 : SHA-256 0d9436451c2d772b33428e3fdae9776f071895c335de17283176306fb72651d3
+runtime Visual C++ : C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Redist\MSVC\14.52.37025\x64\Microsoft.VC145.CRT
+20 DLL vérifiées : obs-ffmpeg.dll, srt.dll, libx264-164.dll, librist.dll, VCRUNTIME140_1.dll, obs.dll, swscale-9.dll, libobs-d3d11.dll, MSVCP140.dll, win-wasapi.dll, avutil-60.dll, w32-pthreads.dll, swresample-6.dll, VCRUNTIME140.dll, zlib.dll, avfilter-11.dll, avformat-62.dll, avcodec-62.dll, avdevice-62.dll, obs-filters.dll
+dossier obs : 274 fichiers, 56.6 Mo
