@@ -16,6 +16,12 @@ public sealed class Rendu : Grid
 {
     readonly Border fond = new();
     readonly Image media = new() { Stretch = Stretch.Uniform, Visibility = Visibility.Collapsed };
+    readonly Border cadreVignette = new()
+    {
+        Background = Brushes.Black, BorderBrush = Brushes.LightGray, Visibility = Visibility.Collapsed,
+        IsHitTestVisible = false
+    };
+    bool Vignette => etat.Presentation == "vignette" && Regie.TexteSurImage(etat) && media.Source != null;
     /// <summary>
     /// Derrière une caméra en hauteur (MyCam tenu à la verticale) ou en 4:3 : la même image, agrandie et floutée, remplit les côtés
     /// au lieu de bandes noires, comme à la télé. Effet de la carte graphique.
@@ -71,6 +77,7 @@ public sealed class Rendu : Grid
         // 1.6.0 : le texte au-dessus de l'image (MyStream : les paroles en bandeau sur la caméra)
         Children.Add(fond);
         Children.Add(mediaFlou);
+        Children.Add(cadreVignette);
         Children.Add(media);
         Children.Add(scene);
         scene.Child = pile;
@@ -100,8 +107,10 @@ public sealed class Rendu : Grid
 
     public void ImageDisplay(ImageSource? image)
     {
+        bool avant = Vignette;
         media.Source = image;
         MajFlou();
+        if (Vignette != avant) { Placer(); Ajuster(); }
     }
 
     // ------------------------------------------------------------ Siloé Stream 1.2 : les images vivantes, pour l'enregistrement
@@ -169,7 +178,7 @@ public sealed class Rendu : Grid
     /// <summary>Le fond flou ne sert qu'aux caméras (MyCam, caméra USB) plus étroites que l'écran : une image ou une vidéo garde ses bandes.</summary>
     void MajFlou()
     {
-        bool flou = FondFlou && (etat.Mode == "media" || Regie.TexteSurImage(etat)) && (etat.Media?.Type is "mycam" or "camera")
+        bool flou = FondFlou && !Vignette && (etat.Mode == "media" || Regie.TexteSurImage(etat)) && (etat.Media?.Type is "mycam" or "camera")
             && media.Source is { Width: > 0, Height: > 0 } b && b.Width / b.Height < 1.6;
         var source = flou ? media.Source : null;
         if (!ReferenceEquals(mediaFlou.Source, source)) mediaFlou.Source = source;
@@ -225,7 +234,7 @@ public sealed class Rendu : Grid
         for (int p = 0; p <= listeCalques.Count; p++)
         {
             int z = 10 * (p + 1);
-            if (p == rang) { SetZIndex(mediaFlou, z); SetZIndex(media, z + 1); SetZIndex(scene, z + 2); continue; }
+            if (p == rang) { SetZIndex(mediaFlou, z); SetZIndex(cadreVignette, z); SetZIndex(media, z + 1); SetZIndex(scene, z + 2); continue; }
             if (calques.TryGetValue(listeCalques[p < rang ? p : p - 1].Id, out var r)) SetZIndex(r, z);
         }
         PlacerCalques();
@@ -316,7 +325,9 @@ public sealed class Rendu : Grid
     void AfficherSeul(EtatEcran e)
     {
         var avantTheme = etat.Theme;
+        bool avantVignette = Vignette;
         etat = e;
+        if (avantVignette != Vignette) Placer();
         if (avantTheme != e.Theme || fond.Background == null)
         {
             fond.Background = FondTheme(e.Theme);
@@ -339,13 +350,15 @@ public sealed class Rendu : Grid
             return;
         }
         // A live source may have temporarily replaced the theme background.
-        fond.Background = surImage ? Brushes.Black : FondTheme(e.Theme);
+        fond.Background = surImage && e.Presentation != "vignette" ? Brushes.Black : FondTheme(e.Theme);
         bool vide = e.Vide;
         // « fond » (écran par défaut « Fond seul », 3.3) : l'habillage reste, sans texte
         bool sansTexte = vide || e.Mode == "fond";
         // 3.0.0 : sous un chant swahili, sa traduction française (seulement si on la montre)
-        var deux = (e.Mode is "verset" or "chant") && e.Second != null ? e.Second.Texte : "";
-        var nouvelle = string.Join("\u0001", new[] { e.Mode, string.Join("\n", e.Lignes), e.Ref, e.Taille.ToString(), e.Presentation, deux });
+        // L'espace insécable garde la dernière ligne du chant à sa place, en haut.
+        var deux = e.Karaoke ? e.Lignes.ElementAtOrDefault(1) ?? "\u00a0"
+            : (e.Mode is "verset" or "chant") && e.Second != null ? e.Second.Texte : "";
+        var nouvelle = string.Join("\u0001", new[] { e.Mode, string.Join("\n", e.Lignes), e.Ref, e.Taille.ToString(), e.Presentation, deux, e.Karaoke.ToString() });
         // 1.5.0 : des fondus plus courts (le texte suivant arrive en un tiers de seconde au lieu de près d'une seconde)
         double dureeFond = Transitions ? 0.35 : 0;
         Animer(fond, vide ? 0 : 1, dureeFond);
@@ -358,7 +371,13 @@ public sealed class Rendu : Grid
             Animer(scene, 0, Transitions ? 0.25 : 0);
             return;
         }
-        if (Transitions && avant.Length > 0 && scene.Opacity > 0.05)
+        if (e.Karaoke)
+        {
+            // Pas de fondu entre deux lignes, même si le régisseur avance très vite.
+            Remplir(e, deux);
+            Animer(scene, 1, 0);
+        }
+        else if (Transitions && avant.Length > 0 && scene.Opacity > 0.05)
         {
             Animer(scene, 0, 0.14, () =>
             {
@@ -377,9 +396,14 @@ public sealed class Rendu : Grid
     void Remplir(EtatEcran e, string deux)
     {
         bool chant = e.Mode == "chant";
-        texte.Text = string.Join("\n", e.Lignes);
+        texte.Text = e.Karaoke ? e.Lignes.FirstOrDefault() ?? "" : string.Join("\n", e.Lignes);
+        texte.TextWrapping = texte2.TextWrapping = e.Karaoke ? TextWrapping.NoWrap : TextWrapping.WrapWithOverflow;
         texte.FontFamily = chant ? Sans : Serif;
         texte.FontWeight = chant ? FontWeights.Bold : FontWeights.Normal;
+        texte2.FontFamily = e.Karaoke ? Sans : Serif;
+        texte2.FontStyle = e.Karaoke ? FontStyles.Normal : FontStyles.Italic;
+        texte2.FontWeight = e.Karaoke ? FontWeights.Medium : FontWeights.Normal;
+        texte2.Opacity = e.Karaoke ? 0.72 : 0.86;
         texte2.Text = deux;
         texte2.Visibility = deux.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         refT.Text = e.Ref ?? "";
@@ -397,12 +421,25 @@ public sealed class Rendu : Grid
 
     internal double TestPoliceReference => refT.FontSize;
     internal Rect TestZoneReference => refT.TransformToAncestor(this).TransformBounds(new Rect(refT.RenderSize));
+    internal Rect TestZoneSuite => texte2.TransformToAncestor(this).TransformBounds(new Rect(texte2.RenderSize));
+    internal Rect TestZoneCamera => media.TransformToAncestor(this).TransformBounds(new Rect(media.RenderSize));
 
     /// <summary>Plein écran (1.6.6 : marges 4 % / 3,5 %, tout l'écran pour le texte) ou bandeau en bas (30 % de la hauteur).</summary>
     void Placer()
     {
         double W = ActualWidth, H = ActualHeight;
         if (W <= 0 || H <= 0) return;
+        // En bas à droite de l'antenne, sous le bloc de texte, sans réduire l'image de la salle.
+        cadreVignette.Visibility = Vignette ? Visibility.Visible : Visibility.Collapsed;
+        media.Margin = Vignette ? new Thickness(0.77 * W, 0.75 * H, 0.03 * W, 0.05 * H) : new Thickness(0);
+        if (Vignette)
+        {
+            double bord = Math.Max(1, 0.25 * Rem);
+            cadreVignette.BorderThickness = new Thickness(bord);
+            cadreVignette.CornerRadius = new CornerRadius(2 * bord);
+            cadreVignette.Margin = new Thickness(media.Margin.Left - bord, media.Margin.Top - bord,
+                media.Margin.Right - bord, media.Margin.Bottom - bord);
+        }
         if (etat.Presentation == "bandeau")
         {
             scene.Margin = new Thickness(0.05 * W, 0, 0.05 * W, 0.05 * H);
@@ -416,7 +453,7 @@ public sealed class Rendu : Grid
         }
         else
         {
-            scene.Margin = new Thickness(0.035 * W, 0.04 * H, 0.035 * W, 0.04 * H);
+            scene.Margin = new Thickness(0.035 * W, 0.04 * H, 0.035 * W, (Vignette ? 0.28 : 0.04) * H);
             scene.VerticalAlignment = VerticalAlignment.Stretch;
             scene.Height = double.NaN;
             scene.Background = null;
@@ -433,7 +470,7 @@ public sealed class Rendu : Grid
             double mesure = Mesure(refT, double.PositiveInfinity).Width;
             if (mesure > disponible) refT.FontSize *= disponible / mesure;
         }
-        texte2.Margin = new Thickness(0, 2.2 * Rem, 0, 0);
+        texte2.Margin = new Thickness(0, (etat.Karaoke && etat.Presentation != "bandeau" ? 4 : 2.2) * Rem, 0, 0);
     }
 
     void Taille(double r, bool avec2)
@@ -474,6 +511,23 @@ public sealed class Rendu : Grid
         if (refT.Visibility == Visibility.Visible)
             maxH -= Mesure(refT, largeur).Height + (etat.Mode == "verset" ? 0.8 * Rem : refT.Margin.Top + 4 * Rem);
         double plafond = (etat.Mode == "verset" ? 24 : 20) * (etat.Taille > 0 ? etat.Taille : 1);
+        if (etat.Karaoke)
+        {
+            // Mesurer chaque ligne entière sans retour à la ligne. Une longue suite
+            // ne doit pas réduire la ligne que l'assemblée chante maintenant.
+            double place = Math.Max(1, hauteur - texte2.Margin.Top);
+            void AjusterLigne(TextBlock t, double limite)
+            {
+                t.FontSize = Math.Max(1, limite);
+                t.LineHeight = t.FontSize * 1.25;
+                double mesure = Mesure(t, double.PositiveInfinity).Width;
+                if (mesure > largeur * 0.97) t.FontSize = Math.Max(1, t.FontSize * largeur * 0.97 / mesure);
+                t.LineHeight = t.FontSize * 1.25;
+            }
+            AjusterLigne(texte, Math.Min(plafond * Rem, place * 0.43));
+            AjusterLigne(texte2, texte.FontSize * 0.8);
+            return;
+        }
         // 1.6.8 : un mot ne se coupe pas (une adresse courriel, un long mot en gras) : le plus long doit tenir sur une ligne.
         // Le TextBlock mesuré dans une largeur ne le dit pas (sa taille est rognée à cette largeur) : le mot est mesuré à part,
         // une fois, et sa largeur suit la taille du texte.

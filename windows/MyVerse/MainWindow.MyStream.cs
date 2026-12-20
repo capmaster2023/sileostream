@@ -21,6 +21,7 @@ public partial class MainWindow
     void InitMyStream()
     {
         StreamRetour.Click += (_, _) => RetourStream();
+        VignetteAntenne.Click += (_, _) => R.CameraEnVignette(VignetteAntenne.IsChecked == true);
         // 1.6.8 : allumé (« MyStream suit l'église »), un clic l'arrête, comme « Source principale » (M)
         EnvoyerStream.Click += (_, _) => { if (DiapoActive != null ? DiapoStream : R.StreamSuitEglise) RetourStream(); else EnvoyerDansStream(); };
         ToolTipService.SetShowOnDisabled(EnvoyerStream, true);
@@ -152,6 +153,8 @@ public partial class MainWindow
     void MajInfoStream()
     {
         var p = R.SourcePrincipaleStream;
+        bool vignette = App.Donnees.Reglages.CameraEnVignette;
+        VignetteAntenne.IsChecked = vignette;
         bool suit = DiapoActive != null ? DiapoStream : R.StreamSuitEglise;
         StreamRetour.IsEnabled = p != null || suit;
         EnvoyerStream.IsEnabled = true;
@@ -191,9 +194,22 @@ public partial class MainWindow
             StreamInfo.Text = "PowerPoint · " + diapo.Libelle;
             return;
         }
+        if (vignette && p?.Source?.Type is not ("camera" or "mycam"))
+        {
+            StreamInfo.Text = "Pour la vignette, choisissez une caméra ou MyCam comme source principale de l’antenne.";
+            return;
+        }
         if (suit)
         {
-            StreamInfo.Text = $"L'antenne suit l'écran : ce qu'il montre part sur YouTube, Zoom et MyStream. Un clic sur le bouton (ou M) : {retour}.";
+            StreamInfo.Text = etatStream.Presentation == "vignette"
+                ? App.SourcesStream.Image == null ? "Texte en plein écran · en attente de la caméra."
+                    : $"Texte en grand · {p?.Titre} en bas à droite. M pour revenir à la caméra."
+                : $"L'antenne suit l'écran : ce qu'il montre part sur YouTube, Zoom et MyStream. Un clic sur le bouton (ou M) : {retour}.";
+            return;
+        }
+        if (vignette)
+        {
+            StreamInfo.Text = $"Caméra · {p?.Titre}. Envoyez à l’antenne (S) pour montrer un verset ou un chant en grand.";
             return;
         }
         if (p == null)

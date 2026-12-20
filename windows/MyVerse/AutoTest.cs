@@ -562,9 +562,65 @@ public static class AutoTest
             t.TestEnregistrer();
         });
         Ok(R.Etat.Second?.Texte == "Jésus est Seigneur\nIl est vivant", "3.0.0 : une traduction corrigée à la main : l'écran suit tout de suite");
+        w.TestNoir();
+        w.KaraokeChants.IsChecked = true;
+        w.KaraokeChants.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        await Attendre(250);
+        Ok(w.TestEstNoir, "Changer le style du chant ne rallume pas l'écran noir");
+        if (w.TestEstNoir) w.TestNoir();
+        Ok(w.KaraokeChants.IsChecked == true && w.KaraokeStyle.IsChecked == true &&
+            R.Etat.Second == null && R.Etat.Lignes.Count == 2, "Karaoké dans Chants et Style, deux lignes sans traduction");
+        R.Bouger(1);
+        Ok(R.Etat.Lignes.SequenceEqual(new[] { "Amefufuka" }), "Karaoké, ligne suivante seule à la fin");
+        w.KaraokeStyle.IsChecked = false;
+        w.KaraokeStyle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Ok(R.Etat.Second?.Texte == "Jésus est Seigneur\nIl est vivant", "Traduction retrouvée en quittant le karaoké");
         w.TestMontrerTraduction(avant);
         R.Effacer();
         R.SupprimerChant(id);
+    }
+
+    static async Task TestVignetteKaraoke(MainWindow w)
+    {
+        // Une mire verte sert de caméra sur le véritable moteur de composition, sans périphérique physique.
+        var mire = BitmapSource.Create(160, 90, 96, 96, PixelFormats.Bgra32, null,
+            Enumerable.Repeat(0xff10cc22u, 160 * 90).ToArray(), 160 * 4);
+        mire.Freeze();
+        var etat = new EtatEcran {
+            Mode = "chant", Karaoke = true, Presentation = "vignette", Theme = "noir",
+            Media = new SourceDisplay { Type = "camera", Peripherique = "Mire" },
+            Lignes = new[] { "Je serai toujours fidèle à Jésus", "La ligne suivante reste visible même quand la phrase est plus longue" }
+        };
+        var rendu = w.StreamRendu;
+        rendu.Afficher(etat);
+        rendu.ImageDisplay(mire);
+        rendu.UpdateLayout();
+        var a = rendu.TestZoneTexte;
+        var b = rendu.TestZoneSuite;
+        var cam = rendu.TestZoneCamera;
+        Ok(!a.IsEmpty && a.Width > 1000 && a.Right <= 1920 && a.Bottom <= b.Top && b.Right <= 1920 &&
+            b.Bottom < cam.Top && cam.Left > 1400 && cam.Width > 300 && cam.Width < 450,
+            $"Karaoké, lignes séparées et caméra en bas à droite ({a} / {b} / {cam})");
+        var verset = etat with { Mode = "verset", Karaoke = false, Ref = "Jean 3:13 (LSG)",
+            Lignes = new[] { "Personne n’est monté au ciel, si ce n’est celui qui est descendu du ciel, le Fils de l’homme qui est dans le ciel." } };
+        rendu.Afficher(verset);
+        rendu.UpdateLayout();
+        Ok(rendu.TestZoneReference.Bottom < cam.Top && rendu.TestZoneTexte.Bottom <= rendu.TestZoneReference.Top + 1,
+            "Le verset et sa référence restent au-dessus de la caméra");
+        rendu.Afficher(w.TestEtatStream);
+        rendu.ImageDisplay(null);
+
+        using var moteur = new MyStreamMoteur(null, 640, 360);
+        moteur.Afficher(etat);
+        moteur.Media(mire);
+        moteur.Direct(true);
+        await Attendre(400);
+        moteur.Attendre();
+        Ok(moteur.Pixel(555, 306).G > 150 && moteur.Pixel(60, 306).G < 50, "MyStream, mire dans la vignette uniquement");
+        moteur.Afficher(verset with { Mode = "media", Presentation = "plein", Lignes = Array.Empty<string>(), Ref = "" });
+        await Attendre(300);
+        moteur.Attendre();
+        Ok(moteur.Pixel(60, 306).G > 150, "MyStream, caméra à nouveau en plein écran");
     }
 
     static async Task TestPresentation(MainWindow w)
@@ -614,6 +670,7 @@ public static class AutoTest
     /// </summary>
     static async Task TestMyStream(MainWindow w)
     {
+        await TestVignetteKaraoke(w);
         var R = App.Regie;
         bool Vert((byte B, byte G, byte R)? p) => p is { } q && q.G > 130 && q.R < 70 && q.B < 100;
         var cam = R.NouveauDisplay("Caméra de test", new SourceDisplay { Type = "image", Chemin = Png("mystream-camera.png", 20, 160, 60) });

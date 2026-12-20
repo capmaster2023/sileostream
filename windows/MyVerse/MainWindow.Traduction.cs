@@ -49,6 +49,11 @@ public partial class MainWindow
     /// <summary>Montre ou cache la traduction (case, touche T) : l'écran, Zoom, YouTube et OBS suivent tout de suite.</summary>
     void MontrerTraduction(bool montrer)
     {
+        if (R.KaraokeActif)
+        {
+            Toast("Désactivez le karaoké pour afficher la traduction sous le chant.");
+            return;
+        }
         R.AfficherTraduction(montrer);
         MajTraduction();
         Toast(montrer
@@ -63,10 +68,11 @@ public partial class MainWindow
         try
         {
             TraductionMontrer.IsChecked = r.Afficher;
+            TraductionMontrer.IsEnabled = !R.KaraokeActif;
             TraductionAuto.IsChecked = r.Actif;
         }
         finally { majTraduction = false; }
-        TiroirTraductionValeur.Text = r.Afficher ? "Montrée" : "Cachée";
+        TiroirTraductionValeur.Text = R.KaraokeActif ? "En pause · karaoké" : r.Afficher ? "Montrée" : "Cachée";
         var (faits, total) = TraductionChants.Compte(R.Chants, r);
         string etat = total == 0
             ? "Aucun chant swahili pour l'instant : la traduction se fait pour le recueil « " + string.Join(", ", r.Recueils) + " »."

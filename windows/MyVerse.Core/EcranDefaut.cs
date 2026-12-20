@@ -117,18 +117,18 @@ public sealed partial class Regie
     EtatEcran EtatPrincipal(ElementAgenda e, EtatEcran b)
     {
         if (e.Source is { Type: "image" or "camera" or "mycam" or "fenetre" or "video" } s)
-            return b with { Mode = "media", Media = s, Lignes = Array.Empty<string>(), Ref = e.Titre, Second = null };
+            return b with { Mode = "media", Media = s, Lignes = Array.Empty<string>(), Ref = e.Titre, Second = null, Karaoke = false };
         var blocs = BlocsTexte(e.Texte);
         if (blocs.Count > 0)
-            return b with { Mode = "chant", Media = null, Lignes = blocs[0].Split('\n').Where(l => l.Trim().Length > 0).ToArray(), Ref = "", Second = null };
+            return b with { Mode = "chant", Media = null, Lignes = blocs[0].Split('\n').Where(l => l.Trim().Length > 0).ToArray(), Ref = "", Second = null, Karaoke = false };
         return EtatFond(b);
     }
 
     /// <summary>Le fond seul : l'habillage choisi, sans texte.</summary>
-    static EtatEcran EtatFond(EtatEcran b) => b with { Mode = "fond", Media = null, Lignes = Array.Empty<string>(), Ref = "", Second = null };
+    static EtatEcran EtatFond(EtatEcran b) => b with { Mode = "fond", Media = null, Lignes = Array.Empty<string>(), Ref = "", Second = null, Karaoke = false };
 
     /// <summary>L'écran sans son contenu principal (ni texte ni média) : les calques restent.</summary>
-    static EtatEcran SansContenu(EtatEcran b) => b with { Mode = "vide", Media = null, Lignes = Array.Empty<string>(), Ref = "", Second = null };
+    static EtatEcran SansContenu(EtatEcran b) => b with { Mode = "vide", Media = null, Lignes = Array.Empty<string>(), Ref = "", Second = null, Karaoke = false };
 
     /// <summary>
     /// Ce qui part vers OBS et la page publique : l'écran par défaut est pour la salle, eux restent vides (les calques restent),
@@ -261,7 +261,7 @@ public sealed partial class Regie
         }
         switch (c)
         {
-            case CibleChant cc: AfficherSection(cc.Id, cc.I); break;
+            case CibleChant cc: AfficherSection(cc.Id, cc.I, cc.Ligne); break;
             case CibleVerset cv: AfficherVerset(cv.B, cv.C, cv.V1, cv.V2, cv.Part); break;
             case CibleTexte ct when donnees.Annonces.FirstOrDefault(a => a.Id == ct.Element) is { } an: AfficherAnnonce(an, ct.I); break;
             case CibleDisplay cd when donnees.Annonces.FirstOrDefault(a => a.Id == cd.Id) is { } ad: AfficherAnnonce(ad); break;

@@ -73,6 +73,15 @@ public sealed partial class Regie
     /// <summary>MyStream montre sa source principale (une source principale est choisie et MyStream ne suit pas l'église).</summary>
     public bool StreamSurPrincipale => SourcePrincipaleStream != null && !StreamSuitEglise;
 
+    /// <summary>La vignette est réservée à l'antenne, uniquement pendant le suivi de la salle.</summary>
+    public void CameraEnVignette(bool active)
+    {
+        if (donnees.Reglages.CameraEnVignette == active) return;
+        donnees.Reglages.CameraEnVignette = active;
+        donnees.SauverReglages();
+        Signaler();
+    }
+
     /// <summary>« Envoyer dans le stream » : MyStream montre ce que montre l'église et la suit (avec ou sans source principale).</summary>
     public bool EnvoyerDansStream()
     {
@@ -111,8 +120,17 @@ public sealed partial class Regie
         var r = CalquesPermis(e, s => s.EgliseSeulement);
         // une source « MyStream seulement » est faite pour Internet : elle y part toujours (sans les calques de l'église)
         if (r is { Mode: "media", Media.StreamingSeulement: true }) return StreamSuitEglise ? r : r with { Calques = null, Rang = 0 };
+        // Un compte à rebours et une annonce utilisent aussi le mode « chant ».
+        // N'incruster que la caméra principale autorisée, jamais une fenêtre ou un média de la salle.
+        if (StreamSuitEglise && donnees.Reglages.CameraEnVignette &&
+            (Cible is CibleVerset && r.Mode == "verset" || Cible is CibleChant && r.Mode == "chant"))
+        {
+            return p?.Type is "camera" or "mycam"
+                ? r with { Presentation = "vignette", Media = p }
+                : r with { Presentation = "plein", Media = null };
+        }
         if (p == null) return StreamSuitEglise ? EtatCamera(e) : Noir(r);
-        var seule = r with { Mode = "media", Media = p, Lignes = Array.Empty<string>(), Ref = "", Second = null, Calques = null, Rang = 0, Presentation = "plein" };
+        var seule = r with { Mode = "media", Media = p, Lignes = Array.Empty<string>(), Ref = "", Second = null, Karaoke = false, Calques = null, Rang = 0, Presentation = "plein" };
         if (!StreamSuitEglise) return seule;
         // MyStream suit l'église ; quand elle n'a rien pour Internet, la source principale (avec les calques de l'église)
         if (Cible is CibleDefaut || r.Mode is "vide" or "fond" || r is { Mode: "media", Media.EgliseSeulement: true })
@@ -121,8 +139,8 @@ public sealed partial class Regie
     }
 
     /// <summary>MyStream noir : rien n'a été choisi pour Internet.</summary>
-    static EtatEcran Noir(EtatEcran e) => e with { Mode = "vide", Media = null, Lignes = Array.Empty<string>(), Ref = "", Second = null, Calques = null, Rang = 0, Presentation = "plein" };
+    static EtatEcran Noir(EtatEcran e) => e with { Mode = "vide", Media = null, Lignes = Array.Empty<string>(), Ref = "", Second = null, Karaoke = false, Calques = null, Rang = 0, Presentation = "plein" };
 
-    /// <summary>Le texte posé sur une image (le dessin le met en bandeau par-dessus l'image).</summary>
+    /// <summary>Texte et image vivante sur la même sortie.</summary>
     public static bool TexteSurImage(EtatEcran e) => e.Media != null && e.Mode is "verset" or "chant";
 }

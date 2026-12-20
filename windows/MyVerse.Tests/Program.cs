@@ -1102,6 +1102,85 @@ if (Actif())
     Ok(rg.Cible is CibleDefaut && rg.EtatSalle(rg.Etat).Media == zoom.Source && rg.EtatCamera(rg.Etat).Vide, "… même affiché comme écran par défaut");
 }
 
+Groupe("Karaoké et caméra en vignette");
+if (Actif())
+{
+    var don = Donnees.Charger(Temp(), res);
+    var rg = new Regie(don, new Bibles(don));
+    var id = rg.EnregistrerChant(null, "Chemin", new List<Section> {
+        new() { Label = "Couplet", Text = "Un\r\n  \r\nDeux\nTrois" },
+        new() { Text = "   " }, new() { Label = "Refrain", Text = "Quatre\nCinq" }
+    });
+    var chant = rg.AjouterChantAgenda(id)!;
+    var fin = rg.AjouterTexteAgenda("Fin", "Merci\nAu revoir\nÀ dimanche");
+    rg.AfficherElement(chant);
+    Ok(!rg.Etat.Karaoke && rg.Etat.Lignes.Count == 3 && rg.Diapos(chant).Count == 3, "les strophes restent le réglage initial");
+    rg.ActiverKaraoke(true);
+    Ok(rg.Etat.Karaoke && rg.ElementCourant == chant && rg.Etat.Lignes.SequenceEqual(new[] { "Un", "Deux" })
+        && rg.Diapos(chant).Count == 5, "une vignette par ligne chantée, sans ligne vide");
+    var prochaine = rg.Prochaine();
+    Ok(prochaine?.Texte == "Deux" && rg.EtatCible(prochaine.Cible)!.Lignes.SequenceEqual(new[] { "Deux", "Trois" }),
+        "la prévisualisation annonce exactement la prochaine paire");
+    rg.Bouger(1);
+    Ok(rg.PositionAgenda(chant) == 1 && rg.Etat.Lignes.SequenceEqual(new[] { "Deux", "Trois" }), "une seule ligne à la fois");
+    Egal(rg.Resume(), "Chemin", "une strophe sur plusieurs lignes n'est comptée qu'une fois");
+    rg.ChoisirEcranDefaut("fond");
+    rg.Effacer();
+    rg.Bouger(-1);
+    Ok(rg.ElementCourant == chant && rg.Cible is CibleChant { I: 0, Ligne: 1 }, "retour après effacement à la bonne ligne");
+    rg.Bouger(1);
+    Ok(rg.Etat.Lignes.SequenceEqual(new[] { "Trois", "Quatre" }), "enchaînement avec le refrain");
+    rg.Bouger(1);
+    rg.Bouger(-1);
+    Ok(rg.Cible is CibleChant { I: 0, Ligne: 2 }, "précédent traverse les strophes");
+    rg.AfficherElement(chant, 4);
+    Ok(rg.Etat.Lignes.SequenceEqual(new[] { "Cinq" }) && rg.Prochaine()?.Label == "Fin", "dernière ligne seule sans anticiper l'élément suivant");
+    rg.Bouger(1);
+    Ok(rg.ElementCourant == fin && !rg.Etat.Karaoke && rg.Etat.Lignes.Count == 3, "annonce intacte après le chant");
+    rg.Bouger(-1);
+    rg.ActiverKaraoke(false);
+    Ok(rg.PositionAgenda(chant) == 2 && rg.Etat.Lignes.SequenceEqual(new[] { "Quatre", "Cinq" }), "retour à la strophe entière");
+    rg.ActiverKaraoke(true);
+    rg.AfficherSection(id, 0, 2);
+    rg.Bouger(1);
+    Ok(rg.ElementCourant == null && rg.Cible is CibleChant { I: 2, Ligne: 0 } && rg.Prochaine()?.Texte == "Cinq",
+        "hors programme, saut direct puis navigation jusqu'au refrain");
+    rg.Bouger(1);
+    rg.Bouger(1);
+    Ok(rg.Prochaine() == null && rg.Etat.Lignes.Single() == "Cinq", "fin de chant stable");
+
+    var cam = rg.NouveauDisplay("Chorale", new SourceDisplay { Type = "camera", Peripherique = "USB" });
+    rg.ChoisirSourceStream(cam.Id);
+    rg.CameraEnVignette(true);
+    Ok(rg.EtatStream(rg.Etat).Mode == "media" && !rg.StreamSuitEglise, "la case seule ne diffuse pas le chant");
+    rg.EnvoyerDansStream();
+    rg.Bouger(-1);
+    var flux = rg.EtatStream(rg.Etat);
+    Ok(flux.Karaoke && flux.Media == cam.Source && flux.Presentation == "vignette" && flux.Lignes.SequenceEqual(new[] { "Quatre", "Cinq" })
+        && rg.EtatSalle(rg.Etat).Media == null, "deux lignes sur les deux sorties, caméra sur l'antenne seule");
+    rg.Presentation("bandeau");
+    rg.AfficherVerset(42, 3, 16, 16);
+    Ok(rg.EtatStream(rg.Etat) is { Mode: "verset", Presentation: "vignette", Media.Type: "camera", Karaoke: false }
+        && rg.EtatSalle(rg.Etat) is { Presentation: "bandeau", Media: null }, "verset en grand sur Zoom et style de salle conservé");
+    rg.AfficherElement(fin);
+    Ok(rg.EtatStream(rg.Etat).Media == null, "pas de caméra sur les annonces");
+    rg.StreamPrincipale();
+    rg.EnregistrerEquipe(DayOfWeek.Friday);
+    var sauvegarde = rg.EtatEquipe();
+    rg.CameraEnVignette(false);
+    rg.ActiverKaraoke(false);
+    Ok(sauvegarde != rg.EtatEquipe() && rg.ChargerEquipe(DayOfWeek.Friday) && rg.KaraokeActif && don.Reglages.CameraEnVignette,
+        "les deux options sont restaurées avec l'équipe");
+    rg.ChoisirSourceStream(null);
+    rg.EnvoyerDansStream();
+    rg.AfficherVerset(42, 3, 16, 16);
+    Ok(rg.EtatStream(rg.Etat) is { Mode: "verset", Media: null, Presentation: "plein" }, "sans caméra, le texte occupe tout le cadre");
+    var fenetre = rg.NouveauDisplay("Régie", new SourceDisplay { Type = "fenetre", Fenetre = 99 });
+    rg.ChoisirSourceStream(fenetre.Id);
+    rg.EnvoyerDansStream();
+    Ok(rg.EtatStream(rg.Etat).Media == null, "une fenêtre n'est jamais incrustée à la place de la caméra");
+}
+
 Groupe("MyStream (1.6.4 / 1.6.6) : indépendant de l'église");
 if (Actif())
 {
@@ -1380,6 +1459,11 @@ if (Actif())
     trRg.AfficherTraduction(true);
     Ok(trRg.Etat.Second?.Texte == "Jésus est Seigneur\nIl est ressuscité" && trDon.Reglages.Traduction.Afficher, "« montrer la traduction » : elle apparaît tout de suite sous les paroles");
     Ok(trRg.EtatSection(trSw, 1)?.Second?.Texte == "Alléluia\nJésus est Seigneur", "aperçus (vignettes, Suivant) : la traduction aussi");
+    trRg.ActiverKaraoke(true);
+    trRg.ChantTraduit(trSw);
+    Ok(trRg.Etat.Second == null && trRg.Etat.Lignes.Count == 2, "le karaoké garde deux lignes même après une traduction");
+    trRg.ActiverKaraoke(false);
+    Ok(trRg.Etat.Second?.Texte == "Jésus est Seigneur\nIl est ressuscité", "la traduction réapparaît à la sortie du karaoké");
     // karaoké (1 ligne) : chaque ligne garde sa traduction
     trRg.EnregistrerChant(trSw, "Yesu ni Bwana", Ranger.Ranger_("Yesu ni Bwana\nAmefufuka\n\nHaleluya\nYesu ni Bwana", 1).Sections);
     trRg.AfficherSection(trSw, 1);

@@ -63,6 +63,8 @@ public sealed class Reglages
     [JsonPropertyName("theme")] public string Theme { get; set; } = "nuit";
     [JsonPropertyName("taille")] public double Taille { get; set; } = 1;
     [JsonPropertyName("presentation")] public string Presentation { get; set; } = "plein";
+    [JsonPropertyName("karaoke")] public bool Karaoke { get; set; }
+    [JsonPropertyName("cameraEnVignette")] public bool CameraEnVignette { get; set; }
     [JsonPropertyName("bibles")] public ReglagesBibles Bibles { get; set; } = new();
     [JsonPropertyName("obs")] public ReglagesObs Obs { get; set; } = new();
     [JsonPropertyName("ecran")] public EcranChoisi? Ecran { get; set; }

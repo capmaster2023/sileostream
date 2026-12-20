@@ -452,11 +452,14 @@
                     <!-- Chants : le chant ouvert -->
                     <StackPanel x:Name="TeteChants" Margin="0,3,0,0">
                         <TextBlock x:Name="ChantTitre" Style="{StaticResource GrandTitre}" Text="Aucun chant choisi" TextTrimming="CharacterEllipsis" />
-                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <WrapPanel Margin="0,8,0,0">
                             <Button x:Name="AgendaAjoutChant" Style="{StaticResource BtnPetit}" Content="+ Programme" IsEnabled="False" ToolTip="Ajouter ce chant au programme du culte" />
                             <Button x:Name="Modifier" Style="{StaticResource BtnPetit}" Content="Modifier" IsEnabled="False" Margin="8,0,0,0" />
                             <Button x:Name="Supprimer" Style="{StaticResource BtnDanger}" Content="Supprimer" IsEnabled="False" Margin="8,0,0,0" />
-                        </StackPanel>
+                            <CheckBox x:Name="KaraokeChants" Content="Karaoké · 2 lignes" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource Blanc}"
+                                      VerticalAlignment="Center" VerticalContentAlignment="Center" Margin="12,6,0,6" Padding="5,2"
+                                      ToolTip="Ligne en cours en haut, suivante en bas. Espace avance d’une ligne. Cliquez sur une parole pour la rejoindre." />
+                        </WrapPanel>
                     </StackPanel>
                     <!-- Display : la grille -->
                     <DockPanel x:Name="TeteDisplay" Margin="0,3,0,0">
@@ -696,6 +699,9 @@
                                 </DockPanel>
                             </Button>
                         </DockPanel>
+                        <CheckBox x:Name="VignetteAntenne" Content="Caméra en vignette · Zoom et YouTube"
+                                  Margin="2,10,0,0" Padding="5,2" Foreground="{StaticResource Blanc}" VerticalContentAlignment="Center" FontSize="13" FontWeight="SemiBold"
+                                  ToolTip="Choisissez une caméra ou MyCam comme source principale puis envoyez à l’antenne (S). Le texte reste en grand avec la caméra en bas à droite. La salle garde son affichage." />
                         <TextBlock x:Name="StreamInfo" FontSize="12" Foreground="{StaticResource Brume}" TextWrapping="Wrap" Margin="2,7,0,0" LineHeight="17"
                                    Text="Pas de source principale : l'antenne montre comme l'écran." />
                     </StackPanel>
@@ -747,6 +753,8 @@
                                 </ComboBox>
                                 <TextBlock Text="Présentation" FontSize="14" Foreground="{StaticResource Brume}" VerticalAlignment="Center" />
                             </DockPanel>
+                            <CheckBox x:Name="KaraokeStyle" Content="Karaoké · 2 lignes" Margin="0,10,0,0" FontSize="14" Foreground="{StaticResource Blanc}"
+                                      ToolTip="Église et antenne. Espace avance d’une ligne, flèche gauche recule. La traduction est masquée pendant le karaoké." />
                         </StackPanel>
 
                         <ToggleButton x:Name="TiroirTaille" Style="{StaticResource TiroirTete}" Tag="{StaticResource IconeTexte}" ToolTip="La taille du texte et de la référence biblique à l’écran">
