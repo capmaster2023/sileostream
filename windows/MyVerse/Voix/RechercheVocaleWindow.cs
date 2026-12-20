@@ -45,7 +45,7 @@ public static class ModeleVoix
 {
     public static string Dossier => Path.Combine(App.Donnees.Dossier, "modeles");
     public static string Chemin(string nom) => Path.Combine(Dossier, $"ggml-{nom}.bin");
-    public static string Taille(string nom) => nom == "small" ? "466 Mo" : "142 Mo";
+    public static string Taille(string nom) => nom == RechercheVocale.Kirundi ? "292 Mo" : nom == "small" ? "466 Mo" : "142 Mo";
     public static bool Present(string nom) => File.Exists(Chemin(nom)) && new FileInfo(Chemin(nom)).Length > 50_000_000;
 
     static WhisperFactory? usine;
@@ -97,6 +97,13 @@ public static class ModeleVoix
     // Une annulation peut précéder de peu la libération native du processeur précédent.
     static readonly SemaphoreSlim moteur = new(1, 1);
 
+    public static Task LibererKirundiAsync() => Task.Run(async () =>
+    {
+        await moteur.WaitAsync();
+        try { VoixKirundi.Liberer(); }
+        finally { moteur.Release(); }
+    });
+
     /// <summary>Le texte entendu (16 kHz mono).</summary>
     public static Task<string> ReconnaitreAsync(float[] son, string modele, string langue, string mode, CancellationToken annuler) => Task.Run(async () =>
     {
@@ -104,6 +111,11 @@ public static class ModeleVoix
         try
         {
             if (son.Length < 16000) Array.Resize(ref son, 16000);
+            if (mode == RechercheVocale.Kirundi)
+            {
+                lock (verrou) { usine?.Dispose(); usine = null; }
+                return VoixKirundi.Transcrire(son, annuler);
+            }
             var b = Usine(modele).CreateBuilder().WithThreads(Math.Clamp(Environment.ProcessorCount - 1, 1, 8)).WithNoContext().WithLanguage(langue);
             // Ne pas suggérer de références précises : Whisper pourrait les répéter dans un silence.
             if (mode == RechercheVocale.Bible && langue == "fr") b = b.WithPrompt("Lecture biblique, chapitre et verset.");
@@ -125,7 +137,7 @@ public sealed class EcouteMicro : IDisposable
     public double NiveauDb { get; private set; } = -90;
     public string? Erreur { get; private set; }
 
-    public EcouteMicro(string peripherique)
+    public EcouteMicro(string peripherique, int secondesContexte = 4)
     {
         if (peripherique == "ordinateur") capture = new WasapiLoopbackCapture();
         else
@@ -135,7 +147,7 @@ public sealed class EcouteMicro : IDisposable
             capture = new WasapiCapture(d);
         }
         format = capture.WaveFormat;
-        mono = new TamponVoix(format.SampleRate);
+        mono = new TamponVoix(format.SampleRate, secondesContexte);
         capture.DataAvailable += (_, a) => Recevoir(a.Buffer, a.BytesRecorded);
         capture.RecordingStopped += (_, a) => { Erreur = a.Exception?.Message ?? "capture interrompue"; };
         try { capture.StartRecording(); }
@@ -233,6 +245,13 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
     readonly TextBlock texteModele = new() { FontSize = 13.5, TextWrapping = TextWrapping.Wrap, LineHeight = 20 };
     readonly Vumetre vumetre = new(10) { Margin = new Thickness(0, 12, 0, 0) };
     readonly Button maintenant, arreter, encore, changerMode;
+    readonly Button telechargerKirundi;
+    readonly StackPanel rang = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+    readonly StackPanel reglagesWhisper = new();
+    Ref? contexte;
+    long finContexte;
+    bool EnKirundi => mode == RechercheVocale.Kirundi;
+    string Ecoute => EnKirundi ? "Bible · Kirundi · écoute en continu" : "Écoute en continu";
     readonly TextBlock avertissement = new() { TextWrapping = TextWrapping.Wrap, Foreground = P("Danger") };
     ResultatCommande? derniere;
     string modeleActif = "base";
@@ -285,13 +304,17 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
         auto.Click += (_, _) => Commencer(RechercheVocale.Auto);
         choix.Children.Add(auto);
         choix.Children.Add(deux);
+        var kirundi = new Button { Style = S("Btn"), Content = "Bible · Kirundi", Height = 44, Margin = new Thickness(0, 12, 0, 0) };
+        kirundi.Click += (_, _) => Commencer(RechercheVocale.Kirundi);
+        choix.Children.Add(kirundi);
+        choix.Children.Add(new TextBlock { Text = "Références uniquement. Dites « Yohana igice ca gatatu, umurongo wa cumi na gatandatu » pour Jean 3:16.",
+            Style = S("Muet"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
         racine.Children.Add(choix);
 
         // ------------------------------------------------------------ le modèle à télécharger (une fois)
         modele.Visibility = Visibility.Collapsed;
         modele.Children.Add(new TextBlock { Text = "Un téléchargement, une seule fois", Style = S("Titre2") });
         modele.Children.Add(texteModele);
-        var rang = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
         var rapide = new Button { Style = S("BtnOr"), Content = "Télécharger (rapide, 142 Mo)", Height = 40, Padding = new Thickness(14, 0, 14, 0) };
         var precis = new Button { Style = S("Btn"), Content = "Plus précis (466 Mo)", Height = 40, Padding = new Thickness(14, 0, 14, 0), Margin = new Thickness(10, 0, 0, 0) };
         rapide.Click += (_, _) => Telecharger("base");
@@ -299,7 +322,13 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
         rang.Children.Add(rapide);
         rang.Children.Add(precis);
         modele.Children.Add(rang);
+        telechargerKirundi = new Button { Style = S("BtnOr"), Content = "Télécharger le modèle kirundi (292 Mo)", Height = 40, Margin = new Thickness(0, 12, 0, 0) };
+        telechargerKirundi.Click += (_, _) => Telecharger(RechercheVocale.Kirundi);
+        modele.Children.Add(telechargerKirundi);
         modele.Children.Add(telechargement);
+        var retour = new Button { Style = S("Btn"), Content = "Annuler et revenir aux modes d’écoute", Height = 36, Margin = new Thickness(0, 8, 0, 0) };
+        retour.Click += (_, _) => Demander();
+        modele.Children.Add(retour);
         racine.Children.Add(modele);
 
         // ------------------------------------------------------------ l'écoute
@@ -338,21 +367,22 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
         micros.SelectedIndex = Math.Max(0, micros.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => (string)i.Tag == r.Peripherique));
         micros.SelectionChanged += (_, _) => { r.Peripherique = (string)((ComboBoxItem)micros.SelectedItem).Tag; r.Sauver(); };
         pr.Children.Add(micros);
-        pr.Children.Add(Libelle("Langue"));
+        pr.Children.Add(reglagesWhisper);
+        reglagesWhisper.Children.Add(Libelle("Langue"));
         var langues = new ComboBox { MinHeight = 34 };
         foreach (var (code, nom) in new[] { ("auto", "Reconnue toute seule"), ("fr", "Français"), ("en", "Anglais"), ("sw", "Swahili"), ("ln", "Lingala"), ("es", "Espagnol"), ("pt", "Portugais"), ("ht", "Créole haïtien") })
             langues.Items.Add(new ComboBoxItem { Content = nom, Tag = code });
         langues.SelectedIndex = Math.Max(0, langues.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => (string)i.Tag == r.Langue));
         langues.SelectionChanged += (_, _) => { r.Langue = (string)((ComboBoxItem)langues.SelectedItem).Tag; r.Sauver(); };
-        pr.Children.Add(langues);
-        pr.Children.Add(new TextBlock { Text = "Kirundi, kinyarwanda… : laissez « Reconnue toute seule » ; la recherche tolère les mots écrits « à l'oreille ».", FontSize = 12, Foreground = P("Brume"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
-        pr.Children.Add(Libelle("Précision"));
+        reglagesWhisper.Children.Add(langues);
+        reglagesWhisper.Children.Add(new TextBlock { Text = "Pour les références en kirundi, choisissez « Bible · Kirundi » à l’ouverture du micro.", FontSize = 12, Foreground = P("Brume"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+        reglagesWhisper.Children.Add(Libelle("Précision"));
         var precision = new ComboBox { MinHeight = 34 };
         precision.Items.Add(new ComboBoxItem { Content = "Rapide (modèle de 142 Mo)", Tag = "base" });
         precision.Items.Add(new ComboBoxItem { Content = "Plus précis, plus lent (466 Mo)", Tag = "small" });
         precision.SelectedIndex = r.Modele == "small" ? 1 : 0;
         precision.SelectionChanged += (_, _) => { r.Modele = (string)((ComboBoxItem)precision.SelectedItem).Tag; r.Sauver(); };
-        pr.Children.Add(precision);
+        reglagesWhisper.Children.Add(precision);
         pr.Children.Add(Libelle("Le micro et le modèle choisis s’appliquent à la prochaine écoute."));
         reglages.Content = pr;
         racine.Children.Add(reglages);
@@ -372,6 +402,8 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
     public void Demander()
     {
         Arreter();
+        reglagesWhisper.Visibility = Visibility.Visible;
+        telechargement.Visibility = Visibility.Collapsed;
         choix.Visibility = Visibility.Visible;
         ecoute.Visibility = modele.Visibility = Visibility.Collapsed;
     }
@@ -389,24 +421,28 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
 
     void Commencer(string m)
     {
-        mode = m;
         Arreter();
+        mode = m;
         choix.Visibility = Visibility.Collapsed;
-        if (!ModeleVoix.Present(r.Modele) && !ModeleVoix.Present(r.Modele == "base" ? "small" : "base"))
+        rang.Visibility = reglagesWhisper.Visibility = EnKirundi ? Visibility.Collapsed : Visibility.Visible;
+        telechargerKirundi.Visibility = EnKirundi ? Visibility.Visible : Visibility.Collapsed;
+        if (EnKirundi ? !VoixKirundi.Present : !ModeleVoix.Present(r.Modele) && !ModeleVoix.Present(r.Modele == "base" ? "small" : "base"))
         {
             texteModele.Text = "Pour reconnaître la voix sur ce PC (ensuite sans Internet, rien n'est envoyé nulle part), Siloé Stream télécharge une fois le modèle de reconnaissance Whisper (whisper.cpp, licence MIT) depuis son dépôt officiel sur Hugging Face. Le modèle rapide suffit d'habitude ; le plus précis reconnaît mieux le chant.";
+            if (EnKirundi)
+                texteModele.Text = "Siloé Stream télécharge Omnilingual ASR depuis GitHub (sherpa-onnx). Ensuite la voix est traitée sur ce PC, même hors connexion. Les versets s’ouvrent dans la Bible principale.";
             modele.Visibility = Visibility.Visible;
             ecoute.Visibility = Visibility.Collapsed;
             return;
         }
-        if (!ModeleVoix.Present(r.Modele)) r.Modele = r.Modele == "base" ? "small" : "base";
+        if (!EnKirundi && !ModeleVoix.Present(r.Modele)) r.Modele = r.Modele == "base" ? "small" : "base";
         modele.Visibility = Visibility.Collapsed;
         ecoute.Visibility = Visibility.Visible;
         resultats.Children.Clear();
         entendu.Text = "";
         avertissement.Text = "";
         modeleActif = r.Modele;
-        try { micro = new EcouteMicro(r.Peripherique); }
+        try { micro = new EcouteMicro(r.Peripherique, EnKirundi ? 9 : 4); }
         catch (Exception e)
         {
             Journal.Erreur("recherche vocale : micro", e);
@@ -416,7 +452,7 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
             return;
         }
         etat.Foreground = P("Blanc");
-        etat.Text = "Écoute en continu…";
+        etat.Text = Ecoute + "…";
         temps.Maximum = 3;
         temps.Value = 0;
         tic.Start();
@@ -448,6 +484,9 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
         var precedent = travail;
         travail = null;
         precedent?.Cancel();
+        if (EnKirundi && micro != null) _ = ModeleVoix.LibererKirundiAsync();
+        contexte = null;
+        finContexte = 0;
         micro?.Dispose();
         micro = null;
         reconnaissance = false;
@@ -468,24 +507,34 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
         var nom = modeleActif;
         var type = mode;
         var rec = App.Donnees.Reglages.Recueil;
-        etat.Text = "Écoute en continu · analyse en cours…";
+        etat.Text = Ecoute + " · analyse en cours…";
         try
         {
             var son = session.Son16k(out bool perte);
             if (perte)
             {
                 Journal.Info("recherche vocale : retard supérieur à une minute");
-                avertissement.Text = "Analyse trop lente. Un passage audio a été perdu. Choisissez le modèle rapide.";
+                contexte = null;
+                avertissement.Text = "Analyse trop lente. Un passage audio a été perdu.";
             }
             string texte = son.Any(x => Math.Abs(x) > 0.0001f)
                 ? await ModeleVoix.ReconnaitreAsync(son, nom, langue, type, jeton) : "";
             jeton.ThrowIfCancellationRequested();
             var propre = RechercheVocale.Nettoyer(texte);
-            etat.Text = "Écoute en continu…";
+            etat.Text = Ecoute + "…";
             if (propre.Length == 0) return;
-            var reponse = await Task.Run(() => RechercheVocale.Analyser(App.Regie, propre, type, rec.Length > 0 ? rec : null), jeton);
+            var ancien = Environment.TickCount64 < finContexte ? contexte : null;
+            var reponse = await Task.Run(() => RechercheVocale.Analyser(App.Regie, propre, type, rec.Length > 0 ? rec : null, contexte: ancien), jeton);
             jeton.ThrowIfCancellationRequested();
-            entendu.Text = "Entendu : « " + propre + " »";
+            if (EnKirundi)
+            {
+                contexte = reponse.Contexte;
+                if (contexte != ancien || reponse.Resultats.Count > 0) finContexte = Environment.TickCount64 + 45_000;
+                entendu.Text = contexte is Ref c ? BibleKirundi.Nom(c.B) + (c.C > 0 ? " " + c.C : "") +
+                    (reponse.Ouvrir?.Ref is Ref v ? ":" + v.V1 + (v.V2 > v.V1 ? "–" + v.V2 : "") : " · en attente de la suite…")
+                    : "En attente d’une référence en kirundi…";
+            }
+            else entendu.Text = "Entendu : « " + propre + " »";
             if (reponse.Resultats.Count > 0) Resultats(reponse.Resultats);
             if (reponse.Ouvrir is { } cible && Owner is MainWindow mw)
             {
@@ -494,9 +543,9 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
                     derniere = cible;
                     mw.ExecuterResultat(cible, "aller");
                 }
-                etat.Text = "Écoute en continu · " + cible.Titre;
+                etat.Text = Ecoute + " · " + cible.Titre;
             }
-            else if (reponse.Resultats.Count > 0) etat.Text = "Écoute en continu · à confirmer";
+            else if (reponse.Resultats.Count > 0) etat.Text = Ecoute + " · à confirmer";
         }
         catch (OperationCanceledException) when (jeton.IsCancellationRequested) { }
         catch (Exception e)
@@ -556,11 +605,17 @@ public sealed class RechercheVocaleWindow : FenetreDialogue
         travail = chargement;
         try
         {
-            await ModeleVoix.TelechargerAsync(nom, new Progress<double>(v => telechargement.Value = v), chargement.Token);
+            var progres = new Progress<double>(v =>
+            {
+                if (travail != chargement) return;
+                telechargement.Value = v;
+                if (nom == RechercheVocale.Kirundi && v >= 0.8) texteModele.Text = "Installation du modèle kirundi sur ce PC…";
+            });
+            if (nom == RechercheVocale.Kirundi) await VoixKirundi.TelechargerAsync(progres, chargement.Token);
+            else await ModeleVoix.TelechargerAsync(nom, progres, chargement.Token);
             chargement.Token.ThrowIfCancellationRequested();
             travail = null;
-            r.Modele = nom;
-            r.Sauver();
+            if (nom != RechercheVocale.Kirundi) { r.Modele = nom; r.Sauver(); }
             telechargement.Visibility = Visibility.Collapsed;
             Commencer(mode);
         }

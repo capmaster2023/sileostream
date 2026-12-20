@@ -321,6 +321,8 @@ private fun EcransParDefaut(remote: Remote, s: JSONObject?, pret: Boolean) {
 @Composable
 fun DetecteurCarte(remote: Remote, pret: Boolean) {
     val context = LocalContext.current
+    val choixVoix = remember { context.getSharedPreferences("detection", android.content.Context.MODE_PRIVATE) }
+    var kirundi by remember { mutableStateOf(choixVoix.getBoolean("kirundi", false)) }
     val haptique = LocalHapticFeedback.current
     val actif by Detection.actif.collectAsState()
     val statut by Detection.statut.collectAsState()
@@ -348,6 +350,13 @@ fun DetecteurCarte(remote: Remote, pret: Boolean) {
             else -> "Écoute le prédicateur et propose les versets cités"
         }
         LigneReglage("Détecteur de versets", info, actif) { basculer(it) }
+        if (!actif) {
+            LigneReglage("Bible · Kirundi", if (kirundi) "Igice et umurongo · selon les langues du téléphone" else "Activer pour écouter en kirundi", kirundi) {
+                kirundi = it
+                choixVoix.edit().putBoolean("kirundi", it).apply()
+                Detection.statut.value = ""
+            }
+        }
         suggestions.take(2).forEach { sug ->
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(14.dp)).background(C.OrPale).padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),

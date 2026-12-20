@@ -49,6 +49,9 @@
     <!-- 2.2.0 : la recherche vocale (chant ou Bible) reconnue sur le PC, sans Internet : whisper.cpp (licence MIT) -->
     <PackageReference Include="Whisper.net" Version="1.8.1" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.8.1" />
+    <!-- Modèle multilingue local pour le kirundi, décompressé lors de la première utilisation. -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.12.40" />
+    <PackageReference Include="SharpZipLib" Version="1.4.2" />
   </ItemGroup>
 
   <ItemGroup>

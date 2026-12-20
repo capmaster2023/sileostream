@@ -54,7 +54,7 @@ object Detection {
 }
 
 /**
- * Détecteur de versets : écoute le prédicateur (reconnaissance vocale du téléphone, en français) et propose
+ * Détecteur de versets : écoute le prédicateur (reconnaissance vocale du téléphone, en français ou kirundi) et propose
  * les références qu'il cite. App ouverte : la suggestion apparaît dans l'app ; sinon : notification « Afficher ».
  */
 class Ecoute : Service() {
@@ -66,6 +66,8 @@ class Ecoute : Service() {
     private val vus = HashMap<String, Long>()
     private var contexte: Ref? = null
     private var contexteQuand = 0L
+    private var kirundi = false
+    private var indisponible = false
     @Volatile private var bible: BibleTexte? = null
     @Volatile private var noms: List<Pair<List<String>, Int>> = emptyList() // noms des livres dans les Bibles importées (kirundi…)
     private val relance = Runnable { if (actif) ecouter() }
@@ -107,6 +109,7 @@ class Ecoute : Service() {
             return START_NOT_STICKY
         }
         if (!actif) {
+            kirundi = getSharedPreferences("detection", Context.MODE_PRIVATE).getBoolean("kirundi", false)
             actif = true
             Detection.actif.value = true
             Detection.statut.value = "Démarrage de l'écoute…"
@@ -124,7 +127,7 @@ class Ecoute : Service() {
         sr = null
         bip(true)
         Detection.actif.value = false
-        Detection.statut.value = ""
+        if (!indisponible) Detection.statut.value = ""
         Detection.entendu.value = ""
         if (!Detection.premierPlan) SiloeApp.remote(this).stop()
         super.onDestroy()
@@ -143,11 +146,13 @@ class Ecoute : Service() {
         }
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (kirundi) "rn-BI" else "fr-FR")
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             .putExtra("android.speech.extra.DICTATION_MODE", true)
+        if (kirundi && Build.VERSION.SDK_INT >= 33)
+            i.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, BibleKirundi.vocabulaire)
         bip(false)
         try {
             r.startListening(i)
@@ -166,7 +171,7 @@ class Ecoute : Service() {
         override fun onReadyForSpeech(params: Bundle?) {
             erreurs = 0
             main.postDelayed({ bip(true) }, 400)
-            Detection.statut.value = "À l'écoute du prédicateur…"
+            Detection.statut.value = if (kirundi) "Bible · Kirundi · à l’écoute…" else "À l'écoute du prédicateur…"
         }
         override fun onBeginningOfSpeech() {}
         override fun onRmsChanged(rmsdB: Float) {}
@@ -181,6 +186,12 @@ class Ecoute : Service() {
         override fun onError(error: Int) {
             bip(true)
             when (error) {
+                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
+                    indisponible = true
+                    Detection.statut.value = if (kirundi) "Kirundi indisponible sur ce téléphone. Utilisez Bible · Kirundi sur Windows."
+                        else "Français indisponible sur ce téléphone."
+                    stopSelf()
+                }
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> relancer(120)
                 SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> { try { sr?.cancel() } catch (e: Exception) {}; relancer(700) }
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
@@ -203,6 +214,19 @@ class Ecoute : Service() {
 
     private fun analyser(b: Bundle?, final: Boolean) {
         val textes = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.filter { it.isNotBlank() } ?: return
+        if (kirundi) {
+            // Attendre la fin de la phrase, notamment « cumi na gatandatu ».
+            if (!final) return
+            val bi = bible ?: return
+            val maintenant = System.currentTimeMillis()
+            val ancien = contexte?.takeIf { maintenant - contexteQuand < 45_000 }
+            val r = BibleKirundi.trouver(textes.firstOrNull() ?: return, bi, ancien)
+            if (r.contexte != ancien || r.trouvailles.isNotEmpty()) contexteQuand = maintenant
+            contexte = r.contexte
+            Detection.entendu.value = r.contexte?.let { BibleKirundi.noms[it.b] + if (it.c > 0) " " + it.c else "" }.orEmpty()
+            for (f in r.trouvailles) proposer(f, bi)
+            return
+        }
         var texte = textes.firstOrNull() ?: return
         Detection.entendu.value = texte.takeLast(160)
         val bi = bible ?: return

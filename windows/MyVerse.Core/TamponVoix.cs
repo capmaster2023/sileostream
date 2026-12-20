@@ -4,12 +4,16 @@ namespace MyVerse;
 /// uniquement les échantillons envoyés au moteur, avec quatre secondes de contexte.</summary>
 public sealed class TamponVoix
 {
-    readonly int hz;
+    readonly int hz, recouvrement;
     readonly List<float> audio = new();
     int contexte;
     bool deborde;
 
-    public TamponVoix(int frequence) => hz = Math.Max(1, frequence);
+    public TamponVoix(int frequence, int secondesContexte = 4)
+    {
+        hz = Math.Max(1, frequence);
+        recouvrement = Math.Clamp(secondesContexte, 0, 12) * hz;
+    }
     public double SecondesNouvelles { get { lock (audio) return (audio.Count - contexte) / (double)hz; } }
 
     public void Ajouter(float[] bloc)
@@ -37,7 +41,7 @@ public sealed class TamponVoix
             int n = Math.Min(audio.Count, 16 * hz);
             var extrait = new float[n];
             audio.CopyTo(0, extrait, 0, n);
-            contexte = Math.Min(n, 4 * hz);
+            contexte = Math.Min(n, recouvrement);
             audio.RemoveRange(0, n - contexte);
             return extrait;
         }

@@ -2187,6 +2187,50 @@ if (Actif())
     Ok(!r.JourConfigure(DayOfWeek.Friday) && !r.ChargerEquipe(DayOfWeek.Sunday), "désactivation et programme supprimé");
 }
 
+Groupe("Références bibliques en kirundi");
+if (Actif())
+{
+    var don = Donnees.Charger(Temp(), res);
+    var rg = new Regie(don, new Bibles(don));
+    RechercheVocale.Analyse Ecouter(string phrase, Ref? ancien = null)
+        => RechercheVocale.Analyser(rg, phrase, RechercheVocale.Kirundi, null, contexte: ancien);
+    void Reference(string phrase, int b, int c, int v, int? fin = null)
+        => Egal(Ecouter(phrase).Ouvrir?.Ref, (Ref?)new Ref(b, c, v, fin ?? v), phrase);
+
+    for (int b = 0; b < Livres.Nombre; b++)
+        Reference(BibleKirundi.Nom(b) + " igice ca mbere umurongo wa mbere", b, 1, 1);
+    Reference("Dusome muri Yohana igice ca gatatu umurongo wa cumi na gatandatu", 42, 3, 16);
+    Reference("YOHANA 3:16", 42, 3, 16);
+    Reference("Yohani mu gice ca gatatu ku murongo w’icumi na batandatu", 42, 3, 16);
+    Reference("Abaroma igice c’umunani umurongo wa mirongo ibiri n’umunani", 44, 8, 28);
+    Reference("Zaburi ya mirongw’ibiri na gatatu umurongo wa mbere", 18, 23, 1);
+    Reference("Zaburi mirongwibiri na gatatu umurongo wa mbere", 18, 23, 1);
+    Reference("Zaburi ijana na cumi n’icenda umurongo w’ijana na mirongo indwi na gatandatu", 18, 119, 176);
+    Reference("Icete ca mbere ca Yohana igice ca mbere umurongo w'icenda", 61, 1, 9);
+    Reference("Yohana wa kabiri umurongo wa gatanu", 62, 1, 5);
+    Reference("3 Yohana 1:2", 63, 1, 2);
+    Reference("Petero wa kabiri igice ca mbere umurongo wa cumi n'icenda", 60, 1, 19);
+    Reference("Icete ca mbere c'Abakorinto igice ca cumi na gatatu umurongo wa kane", 45, 13, 4);
+    Reference("Ivyakozwe n'intumwa igice ca kabiri umurongo wa mbere", 43, 2, 1);
+    Reference("Yuda umurongo wa kabiri", 64, 1, 2);
+    Reference("Itanguriro 1:1 Yohana 3:16", 42, 3, 16);
+    Reference("Matayo igice ca gatanu imirongo ya gatatu gushika ku wa gatandatu", 39, 5, 3, 6);
+    Reference("Yohana 3:16-18", 42, 3, 16, 18);
+    var debut = Ecouter("dusome muri Yohana");
+    var chapitre = Ecouter("igice ca gatatu", debut.Contexte);
+    Ok(debut.Ouvrir == null && chapitre.Ouvrir == null && chapitre.Resultats.Single().Ref is { B: 42, C: 3, V1: 0 },
+        "une pause après le livre ou le chapitre ne lance aucune navigation");
+    var verset = Ecouter("ku murongo wa cumi na gatandatu", chapitre.Contexte);
+    Ok(verset.Ouvrir?.Ref is { B: 42, C: 3, V1: 16 }, "référence en trois extraits");
+    Ok(Ecouter("umurongo wa cumi n'indwi", verset.Contexte).Ouvrir?.Ref is { B: 42, C: 3, V1: 17 }, "verset suivant");
+    Ok(Ecouter("Yohana 3:16 Matayo igice ca gatanu").Ouvrir == null, "le chapitre le plus récent prime");
+    foreach (var s in new[] { "umurongo wa mbere", "Yohana 3:999", "Yohana 3:16-15", "Yohana 3:16-99", "Yohana 0:1",
+        "Yohana 3:0", "Yohana 22:2", "Yohana igice ca gatatu umurongo wa cumi na", "Yohana umurongo wa mbere",
+        "Yohana igice ca gatatu", "3 Petero 1:2", "chant 45", "Imana iradukunda", "car Dieu a tant aimé le monde" })
+        Ok(Ecouter(s).Ouvrir == null, "aucune ouverture sur « " + s + " »");
+    Ok(rg.Etat.Vide, "le micro kirundi ne projette rien");
+}
+
 Groupe("Recherche des paroles et écoute continue");
 if (Actif())
 {

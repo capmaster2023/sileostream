@@ -159,18 +159,37 @@ public static class RechercheVocale
     }
 
     public const string Auto = "auto";
-    public sealed record Analyse(List<ResultatCommande> Resultats, ResultatCommande? Ouvrir);
+    public const string Kirundi = "kirundi";
+    public sealed record Analyse(List<ResultatCommande> Resultats, ResultatCommande? Ouvrir)
+    {
+        public Ref? Contexte { get; init; }
+    }
 
     public static List<ResultatCommande> Chercher(Regie regie, string entendu, string mode, string? recueil, int limite = 8)
         => Analyser(regie, entendu, mode, recueil, limite).Resultats;
 
     /// <summary>Une citation explicite prime sur les ressemblances. Dans le doute, proposer sans naviguer.</summary>
-    public static Analyse Analyser(Regie regie, string entendu, string mode, string? recueil, int limite = 8)
+    public static Analyse Analyser(Regie regie, string entendu, string mode, string? recueil, int limite = 8, Ref? contexte = null)
     {
         var texte = Nettoyer(entendu);
         var res = new List<ResultatCommande>();
         if (texte.Length == 0 || limite <= 0) return new(res, null);
         var principale = regie.Bibles.Principale;
+        if (mode == Kirundi)
+        {
+            // Ce mode écoute exclusivement des références, jamais les mots du sermon.
+            var citations = BibleKirundi.References(texte, principale, ref contexte);
+            foreach (var r in citations.AsEnumerable().Reverse().Distinct().Take(limite))
+            {
+                var lignes = principale.Versets(r.B, r.C);
+                res.Add(new ResultatCommande("BIBLE", Livres.Libelle(r.B, r.C, r.V1, r.V2),
+                    r.V1 == 0 ? $"Chapitre entier · {lignes.Count} versets" : lignes[r.V1 - 1], Ref: r));
+            }
+            // Un nouveau chapitre seul ne doit pas rouvrir un ancien verset du tampon.
+            var dernier = res.FirstOrDefault();
+            return new(res, dernier?.Ref is { V1: > 0 } v && contexte is Ref c && c.B == v.B && c.C == v.C ? dernier : null)
+                { Contexte = contexte };
+        }
         if (mode != Chant)
         {
             // La plus récente d'abord : le début peut appartenir à l'extrait précédent.
